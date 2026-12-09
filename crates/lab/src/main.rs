@@ -1,7 +1,9 @@
 //! `lab`: the command line of the Leek Wars lab (unofficial). A thin front-end over
 //! `lab-ledger` and `lab-arena`; see `docs/cli.md`.
 
+mod loadout;
 mod print;
+mod tune;
 
 use std::collections::BTreeMap;
 use std::io::IsTerminal;
@@ -63,6 +65,15 @@ enum Command {
     Results {
         #[command(subcommand)]
         action: ResultsAction,
+    },
+    /// Tune an AI's `@tune` constants (SPSA or CEM over paired fights, then a confirmation
+    /// match on held-out pairs); `lab tune status|show|resume|export` manage runs.
+    Tune(Box<tune::TuneArgs>),
+    /// Leek loadouts: validate, import real leeks, random builds, MAP-Elites search,
+    /// counter-picking.
+    Loadout {
+        #[command(subcommand)]
+        action: loadout::LoadoutAction,
     },
 }
 
@@ -286,6 +297,8 @@ fn run(cli: Cli) -> Result<()> {
         Command::Scorecard(args) => scorecard(args, &mut connect(cli.db.as_deref())?, json),
         Command::Matrix(args) => matrix(args, &mut connect(cli.db.as_deref())?, json),
         Command::Results { action } => results(action, &mut connect(cli.db.as_deref())?, json),
+        Command::Tune(args) => tune::tune(*args, &mut connect(cli.db.as_deref())?, json),
+        Command::Loadout { action } => loadout::loadout(action, cli.db.as_deref(), json),
     }
 }
 

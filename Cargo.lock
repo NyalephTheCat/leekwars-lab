@@ -772,9 +772,14 @@ dependencies = [
  "ctrlc",
  "lab-arena",
  "lab-ledger",
+ "lab-loadout",
+ "lab-tune",
  "leekwars-batch",
+ "leekwars-data",
  "serde",
  "serde_json",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
@@ -804,6 +809,39 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "lab-loadout"
+version = "0.1.0"
+dependencies = [
+ "lab-arena",
+ "lab-ledger",
+ "leekwars-batch",
+ "leekwars-data",
+ "leekwars-engine",
+ "leekwars-fightlog",
+ "leekwars-ls",
+ "leekwars-scenario",
+ "postgres",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "lab-tune"
+version = "0.1.0"
+dependencies = [
+ "lab-arena",
+ "lab-ledger",
+ "leekscript-syntax",
+ "leekwars-batch",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]

@@ -46,7 +46,8 @@ fn ledger_round_trip_and_version_refusal() {
         return;
     };
     let mut ledger = Ledger::connect(&pg.conn_string()).unwrap();
-    assert_eq!(ledger.schema_version().unwrap(), 1);
+    let latest = lab_ledger::MIGRATIONS.iter().map(|m| m.0).max().unwrap();
+    assert_eq!(ledger.schema_version().unwrap(), latest);
     // Migrating again is a no-op.
     assert!(ledger.migrate().unwrap().is_empty());
     let mut again = Ledger::connect(&pg.conn_string()).unwrap();

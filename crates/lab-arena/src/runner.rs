@@ -280,6 +280,11 @@ impl<'a> Arena<'a> {
         &self.engine
     }
 
+    /// How the AIs run.
+    pub fn mode(&self) -> &Mode {
+        &self.mode
+    }
+
     /// Loads an AI from the ledger and checks that it compiles.
     pub fn load_ai(&mut self, reference: &str) -> Result<LoadedAi, Error> {
         let record = self.ledger.ai(reference)?;
@@ -316,30 +321,39 @@ impl<'a> Arena<'a> {
         Ok((record, suite))
     }
 
+    /// Gets AIs ready to play: in plugin mode, compiles the missing plugins in parallel (a
+    /// tuner's whole population at once); nothing in the other modes.
+    pub fn prepare(&mut self, ais: &[&LoadedAi]) -> Result<(), Error> {
+        let Mode::Plugin { cache } = &self.mode else {
+            return Ok(());
+        };
+        let mut missing: Vec<AiSource> = Vec::new();
+        for a in ais {
+            if self.plugins.get(&a.source).is_none() && !missing.contains(&a.source) {
+                missing.push(a.source.clone());
+            }
+        }
+        if !missing.is_empty() {
+            let dir = cache.join(self.engine.key());
+            let built = self
+                .batch
+                .compile_plugins(&missing, &dir)
+                .map_err(|e| Error::Ai(e.to_string()))?;
+            for source in &missing {
+                if let Some(p) = built.get(source) {
+                    self.plugins.insert(source.clone(), p.to_path_buf());
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn ai_mode(&mut self, ais: [&LoadedAi; 2]) -> Result<AiMode, Error> {
+        self.prepare(&ais)?;
         Ok(match &self.mode {
             Mode::Interpreter => AiMode::Interpreter,
             Mode::Jit => AiMode::Jit,
-            Mode::Plugin { cache } => {
-                let missing: Vec<AiSource> = ais
-                    .iter()
-                    .filter(|a| self.plugins.get(&a.source).is_none())
-                    .map(|a| a.source.clone())
-                    .collect();
-                if !missing.is_empty() {
-                    let dir = cache.join(self.engine.key());
-                    let built = self
-                        .batch
-                        .compile_plugins(&missing, &dir)
-                        .map_err(|e| Error::Ai(e.to_string()))?;
-                    for source in &missing {
-                        if let Some(p) = built.get(source) {
-                            self.plugins.insert(source.clone(), p.to_path_buf());
-                        }
-                    }
-                }
-                AiMode::Plugins(self.plugins.clone())
-            }
+            Mode::Plugin { .. } => AiMode::Plugins(self.plugins.clone()),
         })
     }
 
@@ -400,6 +414,29 @@ impl<'a> Arena<'a> {
         options: &MatchOptions,
         observer: &mut dyn FnMut(&MatchProgress),
     ) -> Result<MatchReport, Error> {
+        self.run_match_from(a, b, suite_ref, suite, options, 0, observer)
+    }
+
+    /// [`Arena::run_match`] on the suite's pairs `first_pair`, `first_pair + 1`, … instead of
+    /// `0, 1, …`: disjoint pair ranges are independent samples of the same suite (a tuner's
+    /// iterations, a held-out confirmation). Fight rows keep the real pair index.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_match_from(
+        &mut self,
+        a: &LoadedAi,
+        b: &LoadedAi,
+        suite_ref: &SuiteRecord,
+        suite: &Suite,
+        options: &MatchOptions,
+        first_pair: u32,
+        observer: &mut dyn FnMut(&MatchProgress),
+    ) -> Result<MatchReport, Error> {
+        if u64::from(first_pair) + u64::from(options.max_pairs) > i32::MAX as u64 {
+            return Err(Error::Run(format!(
+                "pairs {first_pair}+{} exceed the ledger's pair index range",
+                options.max_pairs
+            )));
+        }
         let mode = self.ai_mode([a, b])?;
         let kind = if options.test.is_some() {
             MatchKind::Sprt
@@ -415,7 +452,15 @@ impl<'a> Arena<'a> {
             engine_version_id: self.engine_version_id,
             ai_mode: self.mode.name().to_owned(),
             threads: i32::try_from(self.batch.threads()).unwrap_or(i32::MAX),
-            params: serde_json::to_value(options).unwrap_or_default(),
+            params: {
+                let mut params = serde_json::to_value(options).unwrap_or_default();
+                if first_pair > 0
+                    && let Some(map) = params.as_object_mut()
+                {
+                    map.insert("first_pair".into(), first_pair.into());
+                }
+                params
+            },
         })?;
         let started = Instant::now();
         let mut test = options.test.map(SequentialTest::new);
@@ -431,7 +476,7 @@ impl<'a> Arena<'a> {
             if count == 0 {
                 break MatchStatus::Undecided;
             }
-            let pairs = match self.play_pairs(a, b, suite, next, count, &mode) {
+            let pairs = match self.play_pairs(a, b, suite, first_pair + next, count, &mode) {
                 Ok(p) => p,
                 Err(e) => {
                     let summary = serde_json::json!({ "error": e.to_string() });

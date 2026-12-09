@@ -75,3 +75,44 @@ lab results engines
 `summary` aggregates every stored fight of A against B; like every aggregation it refuses fights
 of different data or engine versions unless `--allow-mixed` is given. `engines` lists the
 engine versions in the ledger and the one of the running binary.
+
+## Loadouts
+
+```sh
+lab loadout validate <file>… [--obtainable]
+lab loadout show <file> [--format text|toml|json|official|build]
+lab loadout import <fight-record.json | leek.json | official.json --level N | corpus-dir>
+                   [--leek ENTITY] [--out DIR|FILE]
+lab loadout random --level N [--archetype strength|magic|science|agility|wisdom|tank|balanced]
+                   [--count K] [--seed S] [--any-items] [--out DIR]
+lab loadout search --ai A --level N --pool SUITE [--start FILE] [--generations G] [--budget F]
+                   [--initial I] [--batch B] [--opponents O] [--seeds S] [--top K] [--out DIR]
+lab loadout search --resume RUN
+lab loadout counter --ai A --mine BASE [OTHER…] --pool SUITE [--seeds 8] [--with-capital]
+lab loadout runs
+lab loadout elites RUN [--top K] [--out DIR]
+```
+
+Loadout files, rules, the search and the counter-pick: [Loadouts](loadout.md). `validate`,
+`show`, `import` and `random` need only game data (`--data`); `search` and `counter` take the
+fight options above and store their runs in the ledger.
+
+## Tuning
+
+```sh
+lab tune params <AI>
+lab tune <AI> --suite S [--method spsa|cem] [--budget 4000] [--params a,b,…] [--vs A,B]
+              [--pairs N] [--seed 1] [--lr 0.05 --perturbation 0.1 | --population P --sigma 0.25]
+              [--elo0 0 --elo1 10 --alpha 0.05 --beta 0.05 --confirm-fights 20000 | --no-confirm]
+              [--plugin|--jit] [--threads N] [--data PATH]
+lab tune status [--ai A] [--limit 20]
+lab tune show <run> [--candidates]
+lab tune resume <run> [--plugin|--jit] [--threads N]
+lab tune export <run> --out <new-folder>
+```
+
+`params` lists an AI's `@tune` constants. `lab tune <AI>` tunes them (all, or `--params`) by
+SPSA (default: θ⁺ against θ⁻) or CEM (against the original, or `--vs`) within `--budget` loop
+fights, stores every iteration, then confirms the tuned AI against the original on held-out
+pairs. Ctrl-C stops between fights; `resume` continues. `export` writes the tuned AI's files
+into a new folder. Annotations, algorithms and the statistics: [Tuning](tuning.md).

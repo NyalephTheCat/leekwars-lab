@@ -13,6 +13,7 @@
 
 pub mod bundle;
 pub mod cluster;
+pub mod tune;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -22,10 +23,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use bundle::{AiBundle, sha256_hex};
+pub use tune::{NewTuneRun, TuneCandidate, TuneIteration, TuneRunRecord, TuneStatus};
 
 /// Embedded migrations: (version, name, SQL), applied in order.
-pub const MIGRATIONS: &[(i32, &str, &str)] =
-    &[(1, "initial", include_str!("../migrations/0001_initial.sql"))];
+pub const MIGRATIONS: &[(i32, &str, &str)] = &[
+    (1, "initial", include_str!("../migrations/0001_initial.sql")),
+    (2, "tune", include_str!("../migrations/0002_tune.sql")),
+    (3, "loadout", include_str!("../migrations/0003_loadout.sql")),
+];
 
 /// What can go wrong.
 #[derive(Debug, thiserror::Error)]

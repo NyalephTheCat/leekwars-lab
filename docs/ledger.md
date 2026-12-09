@@ -35,6 +35,17 @@ transaction under an advisory lock and recorded in `schema_migrations`.
 | `matches` | A, B, suite, versions, AI mode, threads, parameters, status, verdict, summary |
 | `fights` | one row per fight: pair index, swapped, seed, fight type, AI of each side, winner (1, 2, 0 = draw), turns, operations / AI runs / most expensive run / system errors per side, wall time, data and engine versions |
 | `scorecards` | computed scorecards (JSON), the matches they read, their versions (null when mixing was allowed) |
+| `loadouts`, `loadout_runs`, `loadout_elites`, `loadout_scores` | loadout searches and counter-picks ([Loadouts](loadout.md)) |
+
+### Tuning (migration 2)
+
+| Table | Content |
+|---|---|
+| `tune_runs` | AI tuned (original bundle), suite, method, parameter specifications (JSON), configuration (JSON), opponents (empty: self-play), data and engine versions, AI mode, status (`running`, `tuned`, `confirmed`, `cancelled`, `failed`), tuned bundle and values, confirmation match and verdict, last error |
+| `tune_iterations` | (run, iteration): first suite pair played, optimiser state after the iteration (enough to resume), fights, summary |
+| `tune_candidates` | (run, iteration, index): label (`plus`, `minus`, `mean`, `sample-k`), bundle, normalised point, values, matches, pairs, score |
+
+An iteration and its candidates are written in one transaction ([Tuning](tuning.md)).
 
 ## AI bundles
 

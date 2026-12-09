@@ -1,0 +1,26 @@
+[package]
+name = "lab-tune"
+description = "Automatic tuning of Leek Wars AI constants (`@tune` annotations): SPSA and CEM over paired fights, stored in the lab ledger, confirmed by a sequential match on held-out pairs (unofficial)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["leekwars", "spsa", "tuning"]
+categories = ["games", "science"]
+
+[dependencies]
+lab-arena.workspace = true
+lab-ledger.workspace = true
+leekscript-syntax.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+leekwars-batch.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

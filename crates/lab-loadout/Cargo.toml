@@ -1,0 +1,29 @@
+[package]
+name = "lab-loadout"
+description = "Leek Wars leek loadouts (unofficial): model and validator (capital, items, slots by level), import from real leeks, generators, MAP-Elites search and counter-picking"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["leekwars", "map-elites", "loadout"]
+categories = ["games", "science"]
+
+[dependencies]
+lab-arena.workspace = true
+lab-ledger.workspace = true
+leekwars-batch.workspace = true
+leekwars-data = { workspace = true, features = ["fs"] }
+leekwars-engine.workspace = true
+leekwars-fightlog = { workspace = true, features = ["corpus"] }
+leekwars-ls.workspace = true
+leekwars-scenario.workspace = true
+postgres.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true
