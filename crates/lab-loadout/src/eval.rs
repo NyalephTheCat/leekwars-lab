@@ -38,6 +38,68 @@ pub fn load_ai(ledger: &mut Ledger, reference: &str) -> Result<LoadedAi, Error> 
     Ok(LoadedAi { record, ai, source })
 }
 
+/// An AI from its source files, without a ledger (screening-only use, e.g. the manager's
+/// re-optimisation after a level-up): it is checked to compile and gets a ledger-like record
+/// (id 0, the bundle hash, `name`).
+pub fn ai_from_source(
+    name: &str,
+    files: std::collections::BTreeMap<String, String>,
+    entry: &str,
+    version: u8,
+    strict: bool,
+) -> Result<LoadedAi, Error> {
+    let bundle = lab_ledger::AiBundle {
+        files: files.clone(),
+        entry: entry.to_owned(),
+        version,
+        strict,
+    };
+    let ai = leekwars_scenario::Ai {
+        entry: Some(entry.to_owned()),
+        files,
+        code: None,
+        version,
+        strict,
+    };
+    let source = ai.source().map_err(|e| Error::Run(e.to_string()))?;
+    if let Some(e) = leekwars_ls::compile(&source).error {
+        return Err(Error::Run(format!("AI `{name}` does not compile: {e}")));
+    }
+    let size = bundle.files.values().map(String::len).sum::<usize>();
+    let record = lab_ledger::AiRecord {
+        id: 0,
+        hash: bundle.hash(),
+        entry: entry.to_owned(),
+        version,
+        strict,
+        names: vec![name.to_owned()],
+        files: i64::try_from(bundle.files.len()).unwrap_or(i64::MAX),
+        size: i64::try_from(size).unwrap_or(i64::MAX),
+        created_at: String::new(),
+    };
+    Ok(LoadedAi { record, ai, source })
+}
+
+/// The fight settings (context, turn limit) of a suite-less evaluation: garden, 64 turns.
+pub fn default_settings() -> Suite {
+    Suite {
+        format: lab_arena::suite::FORMAT,
+        name: "evaluation".into(),
+        description: String::new(),
+        fight_type: FightKind::Solo,
+        context: "garden".into(),
+        team_size: 1,
+        max_turns: 64,
+        seed: 0,
+        pairing: Pairing::Mirror,
+        level_gap: 0,
+        data: None,
+        builds: Vec::new(),
+        provenance: None,
+        compositions: Vec::new(),
+    }
+}
+
 /// One pair to play: build `a` against build `b` (indices into the builds given), on `seed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pair {
@@ -45,6 +107,18 @@ pub struct Pair {
     pub a: usize,
     /// Its opponent.
     pub b: usize,
+    /// Engine seed of both fights.
+    pub seed: i32,
+}
+
+/// One pair between two sides of several leeks (farmer and team fights): `a` (the side
+/// scored) against `b`, indices into the builds given, on `seed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SidePair {
+    /// The side scored.
+    pub a: Vec<usize>,
+    /// Its opponents.
+    pub b: Vec<usize>,
     /// Engine seed of both fights.
     pub seed: i32,
 }
@@ -184,6 +258,7 @@ impl<'a> Evaluator<'a> {
             pairing: Pairing::Mirror,
             builds: Vec::new(),
             provenance: None,
+            compositions: Vec::new(),
             ..settings.clone()
         };
         Ok(Evaluator {
@@ -231,7 +306,39 @@ impl<'a> Evaluator<'a> {
         builds: &[Build],
         pairs: &[Pair],
     ) -> Result<Vec<Option<[f64; 2]>>, Error> {
+        let sides: Vec<SidePair> = pairs
+            .iter()
+            .map(|p| SidePair {
+                a: vec![p.a],
+                b: vec![p.b],
+                seed: p.seed,
+            })
+            .collect();
+        self.play_sides(FightKind::Solo, builds, &sides)
+    }
+
+    /// Plays pairs of sides in fights of `kind` (solo: one leek per side; farmer: each side
+    /// one farmer; team: one farmer per leek): for each, side `a`'s points when it plays side
+    /// 1 and when it plays side 2. Our AI drives every leek of `a`, the opponent AI every
+    /// leek of `b`. `None` for pairs not completed (cancelled).
+    pub fn play_sides(
+        &mut self,
+        kind: FightKind,
+        builds: &[Build],
+        pairs: &[SidePair],
+    ) -> Result<Vec<Option<[f64; 2]>>, Error> {
+        let team_size = pairs
+            .iter()
+            .map(|p| p.a.len().max(p.b.len()))
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        if kind == FightKind::Solo && team_size > 1 {
+            return Err(Error::Run("solo fights have one leek per side".into()));
+        }
         let suite = Suite {
+            fight_type: kind,
+            team_size,
             builds: builds.to_vec(),
             ..self.settings.clone()
         };
@@ -247,7 +354,7 @@ impl<'a> Evaluator<'a> {
                         &PairSpec {
                             index,
                             seed: p.seed,
-                            builds: [vec![p.a], vec![p.b]],
+                            builds: [p.a.clone(), p.b.clone()],
                         },
                         [ai, opp],
                     ),
@@ -255,7 +362,7 @@ impl<'a> Evaluator<'a> {
                         &PairSpec {
                             index,
                             seed: p.seed,
-                            builds: [vec![p.b], vec![p.a]],
+                            builds: [p.b.clone(), p.a.clone()],
                         },
                         [opp, ai],
                     ),
@@ -286,7 +393,7 @@ impl<'a> Evaluator<'a> {
                     }
                     Outcome::Failed(e) => {
                         return Err(Error::Run(format!(
-                            "fight of build {} against {} (seed {}) failed: {e}",
+                            "fight of {:?} against {:?} (seed {}) failed: {e}",
                             p.a, p.b, p.seed
                         )));
                     }

@@ -16,10 +16,12 @@ item is worn by one leek at a time. Code: `lab-loadout` modules `avail` (availab
 | Crafting | the scheme item (kind 9, `params` = scheme id) must be owned (it is not consumed); ingredients owned, crafted or bought, recursively (depth 4); extra output kept | game data `schemes`; `item/craft` takes only the scheme |
 | Prices | habs or crystals; the cheaper is taken, crystals valued at `--habs-per-crystal` (50 000: a restat potion costs 500 000 habs or 10 crystals) | market listing |
 | Restat | any characteristic whose capital goes down needs a restat potion: an owned admin potion (item 58, same effect, not sold) first, else item 49 owned, crafted (scheme 36) or bought | `loadout/apply` `use_restat`; game data `potions` |
-| Component slots | 8, `recovery_core` / `recovery_ram` take 3; components equipped beyond 8 slots **give nothing** (the server counts them in slot order) | site totals of real leeks (`total_*` of `leek/get`) |
+| Component slots | 8, `recovery_core` / `recovery_ram` take 3; a component whose slots no longer fit, counted in slot order, **gives nothing** (`Loadout::active_components`; such a "dead" piece is still worn: its copy is not free) | `leek/get-private` of the 20 leeks of 7 accounts, two snapshots (2026-12-09 morning and evening): `total_*` = characteristics bought + the live components, 40 of 40; counting every component, 3 mismatches (a ninth `propulsor`; `fan` and `core` after a recovery piece; a `recovery_core` at slots 9–11) |
+| Exception stats | a stat a component's template lacks, added by an alteration, is *created* by that piece; **a leek may have each stat created by one of its components only**: `component/alter` refuses the attempt (409 `duplicate_exception_stat`, nothing spent; the preview does not check it), `leek/add-component` refuses the piece and `loadout/apply` skips it. Stats in the template (even negative) are not exceptions | 3 refusals (+life on `thokozani` of three leeks whose `core3` carried created life) after +life on SSD, gyroscope and obsidian plate (life in their templates) of the same leeks went through; client `leek.vue` ("une stat d'exception par poireau"), `item-history.vue` (pieces returned at the 3.01 rescale, reason `exception`) |
 
 `Budget::acquire` promises one copy: a free copy, else the cheaper of crafting and buying;
-`check_account` checks a whole account's proposal at once — every target loadout validated,
+Without a proposal, a leek keeps its loadout less its dead components (unequipping them frees
+their copies). `check_account` checks a whole account's proposal at once — every target loadout validated,
 copies counted across leeks (copies the targets keep are set aside before any craft can eat
 them), the shortfall acquired from one shared budget (habs, crystals, resources), then one
 restat potion per leek taking capital back — and lists the steps (ingredients first), the cost
@@ -70,6 +72,10 @@ Plan real attempts with `lab plan forge`.
   **power** is Σ points × weight and the charge after must not exceed the capacity
   (`fits: false`); the preview's `power`, `dose` and `habs_cost` match the local computation on
   every response (the habs round half up);
+- an attempt that would make the piece **create** a stat (one its template lacks) that another
+  component of the leek already created is refused (`duplicate_exception_stat`, see the table
+  above); the planner leaves such recipes out, reserves a created stat for the first component
+  it plans it on, and never alters a dead component;
 - it costs round(L² × (1 + 2 × max(0, charge after / capacity))) habs, and the items and habs
   are spent **whatever the outcome** (API documentation; the workshop history shows failed
   attempts leaving the instance unchanged and the next one at the same odds);
@@ -154,14 +160,78 @@ be decided. Runs are stored as `validate` loadout runs (migration 5): parameters
 the opponent AI), the verdict, the gain with its interval, and both builds' scores against the
 pool.
 
+### Farmer and team fights
+
+```sh
+lab plan test … --fight-type farmer|team --pool SUITE [--ally FILE]… [--ally-builds FILE]
+              [--slot N] [--synthetic-sides 200]
+```
+
+A build that wins solo fights can weaken a farmer or a team: the same test is played with
+**sides**. Our side is the leek under test in slot `--slot` among its allies (`--ally`: loadout
+files; `--ally-builds`: suite `[[builds]]` of final characteristics, e.g. teammates of other
+farmers as a fight record gives them); the candidate side and the base side differ by that one
+leek. The opponents are **real compositions** of the pool suite (`compositions`, see
+[Suites](suites.md)) whose mean level is within `--level-gap` of our side's (the nearest ones
+otherwise); a suite without compositions gives `--synthetic-sides` sides of one near-level build
+per leek of ours. Each step draws one opponent side and a seed; both of our sides play it on
+both sides of the map (farmer: one farmer per side; team: one farmer per leek), our AI driving
+every leek of ours. The gain is in pool Elo **of the side** in fights of that type. Stored like
+a solo test, with the fight type, the allies and the slot.
+
+A plan keeps a change for a leek only if it is not weaker in any fight type the leek plays (its
+history), and reports each type's gain and interval.
+
 `--opponent-ai` drives the opponents with another AI. With one AI on both sides, mirror fights
 of some AIs are mostly draws (verdant against itself: 60–90 % draws at levels 36 to 177,
 against 3–5 % in real garden fights), which hides every difference between builds.
 
+## Re-optimising a leek
+
+After a level-up the manager stops the leek's fights and asks the lab what to change, for the
+fight types the leek plays. `lab-loadout::reoptimize` is the entry point (additive: nothing
+else changes):
+
+```rust
+use lab_loadout::reoptimize::{reoptimize_leek, candidates, LeekState, AccountState,
+                              FightSetting, ReoptimizeOptions, Reoptimization, Tier};
+
+let leek = LeekState { name, loadout };              // worn now, at the new level
+let account = AccountState { inventory, others, prices }; // free items, habs, crystals,
+                                                     // potions; other leeks as worn; market
+let settings = [FightSetting { kind: FightKind::Team, opponents, allies, slot, weight: 0.7 }, …];
+let r: Reoptimization = reoptimize_leek(&mut eval, &items, &leek, &account, &settings,
+                                        &ReoptimizeOptions::default())?.unwrap();
+// r.proposals[i]: Candidate { tier, label, loadout, restat, steps, habs, crystals, forge },
+//                 screening / validation: Vec<TypeResult { kind, gain (Elo ± CI), verdict }>,
+//                 score, validated;   r.recommended: Option<usize>;  r.notes;  r.fights
+```
+
+- **Tiers.** `Spend` (default): the unspent capital to each of `destinations`, with the worn
+  items or with weapons and chips re-picked among the items the account owns free — no
+  purchase, no craft, no restat. `Purchases` (`purchases`, `habs_cap`), `Restat` (`restat`: one
+  build per damage profile; an owned admin potion first) and `Forge` (`forge`: a plan of
+  attempts priced by the odds model, each to preview before applying) are options, returned as
+  separate proposals. Every candidate passes the account check (copies, singletons, one budget).
+- **Fights.** Each candidate plays the worn loadout in every `FightSetting` (solo pools,
+  farmer and team compositions with the leek's allies and slot) for `screening_pairs`
+  observations; with `validation_pairs` > 0 the best of each tier plays again on fresh seeds
+  (sequential test, `test`). A proposal is **validated** when that run is stronger in some type
+  and not weaker in any; `recommended` is the first validated proposal in tier order (screening
+  only: the best one with a positive weighted gain and no type below 0). Deterministic given the
+  options' seed.
+- **With or without a ledger.** It needs only an `Evaluator`: `eval::ai_from_source` builds the
+  pilots from source files (no PostgreSQL) and `eval::default_settings()` gives garden fights of
+  64 turns, for a quick answer (`Mode::Plugin` for speed). With the ledger, `eval::load_ai`
+  loads the pilots by name and the caller may store each validation as `lab plan test` does
+  (`store::create_run`, kind `validate`).
+- `candidates` alone lists the changes without a fight (what a level-up makes possible).
+
 ## Limits
 
-- Solo fights only (the evaluator plays solo scenarios); farmer and team compositions are not
-  modelled.
+- Farmer and team tests replace one leek of a side; changes to several leeks of one side are
+  tested one at a time (allies keep their worn builds). Opponent compositions are those of the
+  suite (real sides of real fights, or synthetic when none).
 - Opponents are suite builds (final characteristics) driven by one AI, not their own AIs.
 - Item alterations stay with their component instance; a component moved to another leek
   keeps none.

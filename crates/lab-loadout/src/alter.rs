@@ -10,6 +10,8 @@
 //!   efficiency of the alteration's family on the component's family (×1 → tier 0, ×0.2 →
 //!   tier 1, ×0.04 → tier 2); TP, MP, cores and RAM ("indivisible") only on the matching
 //!   family (the server refuses them elsewhere);
+//! - a leek may have each stat its components' templates lack (an "exception" stat) created
+//!   by one of its components only (`duplicate_exception_stat`);
 //! - the **charge** of an instance is Σ delta × weight (a negative delta counts a quarter): it
 //!   can never exceed the component's capacity;
 //! - an attempt puts up to `max_items` alterations on one instance; the items and the habs
@@ -179,7 +181,15 @@ pub fn plan_alterations(
     let mut apps: Vec<Application> = Vec::new();
     let mut habs = 0u64;
     let mut attempts = 0u32;
-    for slot in &mut out.components {
+    let active = l.active_components(items);
+    for (si, live) in active.into_iter().enumerate() {
+        if !live {
+            continue;
+        }
+        // Stats created (absent from the template) by the leek's other components: this one
+        // may not create them too (`duplicate_exception_stat`).
+        let blocked = crate::forge::blocked_stats(items, &out.components, si);
+        let slot = &mut out.components[si];
         let Some(comp) = items.component(slot.item) else {
             continue;
         };
@@ -197,6 +207,9 @@ pub fn plan_alterations(
                 .alterations
                 .iter()
                 .filter(|a| owned.get(&i32::from(a.item.raw())).is_some_and(|&q| q > 0))
+                .filter(|a| {
+                    !blocked.contains(&a.stat) || comp.stats.iter().any(|(t, _)| *t == a.stat)
+                })
                 .filter_map(|a| {
                     let points = rules.points(a.stat, a.family, family)?;
                     let w = rules.weights.get(&a.stat).copied().unwrap_or(0.0);
@@ -262,5 +275,23 @@ pub fn plan_alterations(
         applications: apps,
         attempts,
         habs,
+    }
+}
+
+/// What a point of a stat is worth to a leek of `profile` when choosing alterations, in rough
+/// capital units (the damage-profile heuristic of `lab plan alter` and `lab plan forge`;
+/// damage stats of other profiles count little). Calibrate it in pool Elo with a pool test.
+pub fn stat_value(s: Stat, profile: crate::plan::Profile) -> f64 {
+    let damage = profile.stats();
+    match s {
+        Stat::Strength | Stat::Magic | Stat::Science if damage.contains(&s) => 1.0,
+        Stat::Strength | Stat::Magic | Stat::Science => 0.05,
+        Stat::Life => 0.33,
+        Stat::Resistance => 0.8,
+        Stat::Wisdom | Stat::Agility | Stat::Frequency => 0.5,
+        Stat::Tp => 100.0,
+        Stat::Mp => 120.0,
+        Stat::Cores => 10.0,
+        Stat::Ram => 5.0,
     }
 }

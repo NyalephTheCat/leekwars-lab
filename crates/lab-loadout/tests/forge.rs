@@ -2,7 +2,7 @@
 //! dose, habs), synthetic preview responses, the fitted odds model, expected values and the
 //! sequenced plan.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use lab_loadout::alter::Rules;
@@ -24,6 +24,9 @@ const VITAMIN_D_ITEM: i32 = 530;
 const VITAMIN_PP: i32 = 9; // vitamin, TP
 const CLOCK: i32 = 33; // booster, TP
 const INCONEL_ITEM: i32 = 546; // alloy, resistance
+const CORE3: i32 = 292; // frequency and cores: no life
+const THOKOZANI: i32 = 312; // six main stats: no life
+const RECOVERY_CORE: i32 = 406; // three slots
 
 fn items() -> Items {
     Items::load(Path::new("tests/fixtures/game-data.json")).unwrap()
@@ -234,7 +237,14 @@ fn candidates_use_owned_items_one_stat_at_a_time() {
         (VITAMIN_D_ITEM, 2),
         (INCONEL_ITEM, 1),
     ]);
-    let c = forge::candidates(&items, &rules, MOTHERBOARD2, &none(), &owned);
+    let c = forge::candidates(
+        &items,
+        &rules,
+        MOTHERBOARD2,
+        &none(),
+        &owned,
+        &BTreeSet::new(),
+    );
     assert!(!c.is_empty());
     for a in &c {
         assert_eq!(a.gains.len(), 1);
@@ -362,4 +372,161 @@ fn repairing_a_negative_base_stat_gets_the_highest_odds() {
     let d = BTreeMap::from([(Stat::Life, 190)]);
     assert!(!at(&d, &[(VITAMIN_D, 8)]).repair);
     assert!(!at(&none(), &[(17, 1)]).repair);
+}
+
+#[test]
+fn a_leek_creates_each_exception_stat_on_one_component_only() {
+    // 2026-12-09: `component/alter` answered 409 `duplicate_exception_stat` (carac life,
+    // nothing spent) for +life on a thokozani of three leeks whose core 3 already carried
+    // created life; the same leeks had added life to an SSD, a gyroscope and an obsidian
+    // plate (life in their templates) after the core 3 without refusal.
+    let items = items();
+    let rules = Rules::of(&items).unwrap();
+    let l = leek(&[
+        (CORE3, &[(Stat::Life, 56)]),
+        (THOKOZANI, &[]),
+        (OBSIDIAN_PLATE, &[]),
+    ]);
+    assert_eq!(
+        Loadout::exception_stats(&l.components[0], &items),
+        vec![Stat::Life]
+    );
+    let blocked = forge::blocked_stats(&items, &l.components, 1);
+    assert_eq!(blocked, BTreeSet::from([Stat::Life]));
+    let life = forge::attempt(
+        &items,
+        &rules,
+        THOKOZANI,
+        &none(),
+        &recipe(&[(VITAMIN_D, 1)]),
+    )
+    .unwrap();
+    assert_eq!(
+        forge::check_exception(&items, &life, &blocked),
+        Err(Refusal::DuplicateException { stat: Stat::Life })
+    );
+    // Life is in the plate's template: not an exception there.
+    let plate = forge::attempt(
+        &items,
+        &rules,
+        OBSIDIAN_PLATE,
+        &none(),
+        &recipe(&[(VITAMIN_D, 1)]),
+    )
+    .unwrap();
+    let plate_blocked = forge::blocked_stats(&items, &l.components, 2);
+    assert!(forge::check_exception(&items, &plate, &plate_blocked).is_ok());
+    // The candidates of the thokozani never add life; the core 3 itself may add more.
+    let owned = BTreeMap::from([(VITAMIN_D_ITEM, 4), (INCONEL_ITEM, 2)]);
+    let c = forge::candidates(&items, &rules, THOKOZANI, &none(), &owned, &blocked);
+    assert!(!c.is_empty());
+    assert!(c.iter().all(|a| !a.gains.contains_key(&Stat::Life)));
+    let own = forge::blocked_stats(&items, &l.components, 0);
+    let c = forge::candidates(&items, &rules, CORE3, &l.components[0].delta, &owned, &own);
+    assert!(c.iter().any(|a| a.gains.contains_key(&Stat::Life)));
+    // The validator refuses two components creating the same stat.
+    let both = leek(&[
+        (CORE3, &[(Stat::Life, 56)]),
+        (THOKOZANI, &[(Stat::Life, 3)]),
+    ]);
+    assert_eq!(
+        both.duplicate_exception_stats(&items),
+        BTreeMap::from([(Stat::Life, vec![0, 1])])
+    );
+    let v = lab_loadout::validate(&both, &items, &lab_loadout::Policy::default());
+    assert!(
+        v.errors()
+            .any(|e| e.to_string().contains("duplicate_exception_stat")),
+        "{:?}",
+        v.issues
+    );
+}
+
+#[test]
+fn the_plan_reserves_an_exception_stat_for_one_component() {
+    // Two fresh components without life in their templates: life may go on one of them, and
+    // a previewed life attempt on the other is rejected for the exception rule.
+    let items = items();
+    let rules = Rules::of(&items).unwrap();
+    let model = OddsModel::default();
+    let l = leek(&[(CORE3, &[]), (THOKOZANI, &[])]);
+    let per_point = |s: Stat| if s == Stat::Life { 0.1 } else { 0.0 };
+    let leeks = [ForgeLeek {
+        name: "a".into(),
+        loadout: &l,
+        per_point: &per_point,
+    }];
+    let owned = BTreeMap::from([(VITAMIN_D_ITEM, 16)]);
+    let previews = |_: &str, _: usize, a: &Attempt| -> Option<Odds> {
+        (a.gains.contains_key(&Stat::Life)).then_some(Odds {
+            success: 0.6,
+            breakage: 0.003,
+            source: OddsSource::Preview,
+        })
+    };
+    let no_cost = |_: i32| 0.0;
+    let setup = ForgeSetup {
+        items: &items,
+        rules: &rules,
+        model: &model,
+        habs_per_elo: 1e9,
+        item_elo: &no_cost,
+        break_charge: 1.0,
+        params: ForgeParams::default(),
+    };
+    let p = forge::plan_forge(&setup, &leeks, &owned, &previews);
+    let slots: BTreeSet<usize> = p.attempts.iter().map(|a| a.slot).collect();
+    assert_eq!(slots.len(), 1, "{:?}", p.attempts);
+    let other = 1 - *slots.iter().next().unwrap();
+    let r = p.rejected.iter().find(|r| r.slot == other).unwrap();
+    assert!(r.reason.contains("already creates"), "{r:?}");
+}
+
+#[test]
+fn components_past_the_slots_are_never_altered() {
+    // A recovery core takes 3 slots and five pieces the 5 others: the thokozani, past the 8
+    // slots, gives nothing and the planner leaves it alone.
+    let items = items();
+    let rules = Rules::of(&items).unwrap();
+    let model = OddsModel::default();
+    let l = leek(&[
+        (RECOVERY_CORE, &[]),
+        (MOTHERBOARD2, &[]),
+        (CORE3, &[]),
+        (OBSIDIAN_PLATE, &[]),
+        (321, &[]),
+        (313, &[]),
+        (THOKOZANI, &[]),
+    ]);
+    assert_eq!(
+        l.active_components(&items),
+        vec![true, true, true, true, true, true, false]
+    );
+    let per_point = |_: Stat| 0.1;
+    let leeks = [ForgeLeek {
+        name: "a".into(),
+        loadout: &l,
+        per_point: &per_point,
+    }];
+    let owned = BTreeMap::from([(VITAMIN_D_ITEM, 16), (INCONEL_ITEM, 4)]);
+    let previews = |_: &str, _: usize, _: &Attempt| -> Option<Odds> {
+        Some(Odds {
+            success: 0.6,
+            breakage: 0.003,
+            source: OddsSource::Preview,
+        })
+    };
+    let no_cost = |_: i32| 0.0;
+    let setup = ForgeSetup {
+        items: &items,
+        rules: &rules,
+        model: &model,
+        habs_per_elo: 1e9,
+        item_elo: &no_cost,
+        break_charge: 1.0,
+        params: ForgeParams::default(),
+    };
+    let p = forge::plan_forge(&setup, &leeks, &owned, &previews);
+    assert!(!p.attempts.is_empty());
+    assert!(p.attempts.iter().all(|a| a.slot != 6));
 }

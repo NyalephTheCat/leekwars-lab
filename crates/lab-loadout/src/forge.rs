@@ -11,6 +11,12 @@
 //!   gains, [`Rules::charge`]) must not exceed the component's capacity;
 //! - it costs round(L² × (1 + 2 × max(0, charge after / capacity))) habs, L the component's
 //!   item level, and **the items and the habs are spent whatever the outcome**;
+//! - a leek may have each **exception stat** (a stat a component's template does not have,
+//!   created by an alteration) on one of its components only: an attempt creating a stat
+//!   another component of the leek already created is refused before anything is spent
+//!   (`component/alter` answers 409 `duplicate_exception_stat`; the preview does not check
+//!   it), and so is equipping such a piece ([`Refusal::DuplicateException`],
+//!   [`blocked_stats`]);
 //! - it **succeeds** (all its points are added), **fails** (nothing changes: the same attempt
 //!   can be tried again at the same odds) or **breaks** (points are removed from the instance,
 //!   possibly below its base stats; the component is not destroyed);
@@ -23,14 +29,14 @@
 //!   preview odds ([`Preview`]), the model only ranks candidates and prices follow-up attempts
 //!   (whose starting state does not exist yet).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use leekwars_data::Stat;
 use serde::{Deserialize, Serialize};
 
 use crate::alter::Rules;
 use crate::items::Items;
-use crate::loadout::Loadout;
+use crate::loadout::{ComponentSlot, Loadout};
 
 /// Stats an alteration can only add on its own family.
 const INDIVISIBLE: [Stat; 4] = [Stat::Tp, Stat::Mp, Stat::Cores, Stat::Ram];
@@ -62,6 +68,13 @@ pub enum Refusal {
     /// An indivisible stat off its family (`indivisible_wrong_family`).
     #[error("alteration {0} has no effect on this component's family")]
     WrongFamily(i32),
+    /// The attempt creates a stat (one the component's template does not have) that another
+    /// component of the leek already created (`duplicate_exception_stat`).
+    #[error("another component of the leek already creates {stat}")]
+    DuplicateException {
+        /// The stat.
+        stat: Stat,
+    },
     /// The charge after would exceed the capacity (`fits: false`).
     #[error("charge after {after} exceeds the capacity {capacity}")]
     Overfilled {
@@ -238,6 +251,35 @@ pub fn attempt(
         affinity: if affinity.is_finite() { affinity } else { 0.0 },
         repair,
     })
+}
+
+/// Stats the component in slot `slot` may not create: the exception stats (stats a
+/// component's template lacks, added by an alteration) of the leek's other components.
+pub fn blocked_stats(items: &Items, components: &[ComponentSlot], slot: usize) -> BTreeSet<Stat> {
+    components
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != slot)
+        .flat_map(|(_, c)| Loadout::exception_stats(c, items))
+        .collect()
+}
+
+/// Refuses an attempt on `component` that would create a stat of `blocked`
+/// ([`blocked_stats`]).
+pub fn check_exception(
+    items: &Items,
+    a: &Attempt,
+    blocked: &BTreeSet<Stat>,
+) -> Result<(), Refusal> {
+    let base = items.component_stats(a.component);
+    match a
+        .gains
+        .keys()
+        .find(|s| blocked.contains(s) && !base.iter().any(|(b, _)| b == *s))
+    {
+        Some(&stat) => Err(Refusal::DuplicateException { stat }),
+        None => Ok(()),
+    }
 }
 
 /// Where odds come from.
@@ -552,13 +594,15 @@ pub fn repeat(odds: &Odds, value: &TryValue, tries: u32) -> Repeated {
 /// Single-stat recipes the owned alteration items allow on an instance of `component`
 /// carrying `delta`: every count combination of one stat's alterations (at most `max_items`
 /// in all) that fits, one recipe per distinct gain (the fewest items, then the lowest dose).
-/// `owned`: alteration item id → quantity.
+/// `owned`: alteration item id → quantity; `blocked`: stats the instance may not create
+/// ([`blocked_stats`]).
 pub fn candidates(
     items: &Items,
     rules: &Rules,
     component: i32,
     delta: &BTreeMap<Stat, i32>,
     owned: &BTreeMap<i32, u32>,
+    blocked: &BTreeSet<Stat>,
 ) -> Vec<Attempt> {
     let mut by_stat: BTreeMap<Stat, Vec<(i32, u32)>> = BTreeMap::new();
     for a in items.data().alterations.iter() {
@@ -603,6 +647,9 @@ pub fn candidates(
             let Ok(a) = attempt(items, rules, component, delta, &recipe) else {
                 continue;
             };
+            if check_exception(items, &a, blocked).is_err() {
+                continue;
+            }
             let points = a.gains.get(&stat).copied().unwrap_or(0);
             let key = (stat, points);
             let better = best
@@ -761,7 +808,12 @@ pub fn plan_forge(
     let mut plan = ForgePlan::default();
     let mut frontiers: Vec<Frontier> = Vec::new();
     for (li, l) in leeks.iter().enumerate() {
+        let active = l.loadout.active_components(items);
         for (si, slot) in l.loadout.components.iter().enumerate() {
+            if !active[si] {
+                // A component past the slots gives nothing: altering it is wasted.
+                continue;
+            }
             frontiers.push(Frontier {
                 leek: li,
                 slot: si,
@@ -782,15 +834,29 @@ pub fn plan_forge(
     let mut last_reason: BTreeMap<(usize, usize), (Recipe, String)> = BTreeMap::new();
     loop {
         let mut best: Option<(f64, usize, Planned)> = None;
+        // Each leek's components as planned so far (every planned attempt succeeding): the
+        // exception stats they create are reserved.
+        let planned: Vec<Vec<ComponentSlot>> = leeks
+            .iter()
+            .enumerate()
+            .map(|(li, l)| {
+                let mut comps = l.loadout.components.clone();
+                for f in frontiers.iter().filter(|f| f.leek == li) {
+                    comps[f.slot].delta = f.delta.clone();
+                }
+                comps
+            })
+            .collect();
         for (fi, f) in frontiers.iter_mut().enumerate() {
             if f.step > params.chain {
                 continue;
             }
             let l = &leeks[f.leek];
             let component = l.loadout.components[f.slot].item;
-            let cands = f
-                .candidates
-                .get_or_insert_with(|| candidates(items, rules, component, &f.delta, owned));
+            let blocked = blocked_stats(items, &planned[f.leek], f.slot);
+            let cands = f.candidates.get_or_insert_with(|| {
+                candidates(items, rules, component, &f.delta, owned, &BTreeSet::new())
+            });
             let mut stats: BTreeMap<Stat, i32> =
                 items.component_stats(component).iter().copied().collect();
             for (s, p) in &f.delta {
@@ -803,6 +869,12 @@ pub fn plan_forge(
                 break_charge: setup.break_charge,
             };
             for a in cands.iter() {
+                if let Err(e) = check_exception(items, a, &blocked) {
+                    last_reason
+                        .entry((f.leek, f.slot))
+                        .or_insert((a.recipe.clone(), e.to_string()));
+                    continue;
+                }
                 let affordable = a
                     .recipe
                     .iter()

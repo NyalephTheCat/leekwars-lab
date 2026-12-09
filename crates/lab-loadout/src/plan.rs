@@ -17,14 +17,14 @@
 use lab_arena::stats::{
     Estimate, Pentanomial, SequentialTest, TestParams, Verdict, Z95, elo_from_score, score_from_elo,
 };
-use lab_arena::suite::Build;
+use lab_arena::suite::{Build, FightKind};
 use leekwars_data::Stat;
 use leekwars_data::rules as data_rules;
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::avail::{self, Inventory, Prices};
-use crate::eval::{Evaluator, Pair, Score};
+use crate::eval::{Evaluator, Score, SidePair};
 use crate::generate::{ItemPolicy, Rng, repair};
 use crate::items::{Items, Kind};
 use crate::loadout::{ComponentSlot, Loadout};
@@ -122,15 +122,51 @@ pub fn pool_test(
     pool: &[Build],
     params: &PoolTestParams,
 ) -> Result<Option<PoolTest>, Error> {
-    if pool.is_empty() {
+    let opponents: Vec<Vec<Build>> = pool.iter().map(|b| vec![b.clone()]).collect();
+    side_test(
+        eval,
+        FightKind::Solo,
+        &[candidate.to_build(items)],
+        &[base.to_build(items)],
+        &opponents,
+        params,
+    )
+}
+
+/// [`pool_test`] for farmer and team fights: our side with the candidate (`candidate`: every
+/// leek of our side, the candidate's build in its slot) and with the base (`base`: the same
+/// side, the base build in that slot) each play the same opponent side, drawn from
+/// `opponents` (real compositions), on the same seed, on both sides of the map. The gain is
+/// what the change is worth to **the side** in fights of `kind`. `None` when cancelled.
+pub fn side_test(
+    eval: &mut Evaluator<'_>,
+    kind: FightKind,
+    candidate: &[Build],
+    base: &[Build],
+    opponents: &[Vec<Build>],
+    params: &PoolTestParams,
+) -> Result<Option<PoolTest>, Error> {
+    if opponents.is_empty() || opponents.iter().any(Vec::is_empty) {
         return Err(Error::Search("empty opponent pool".into()));
+    }
+    if candidate.is_empty() || candidate.len() != base.len() {
+        return Err(Error::Search(
+            "the candidate's and the base's sides differ in size".into(),
+        ));
     }
     let mut test_params = params.test;
     test_params.sprt.elo0 = difference_elo(params.test.sprt.elo0);
     test_params.sprt.elo1 = difference_elo(params.test.sprt.elo1);
     let mut test = SequentialTest::new(test_params);
-    let mut builds = vec![candidate.to_build(items), base.to_build(items)];
-    builds.extend(pool.iter().cloned());
+    let mut builds: Vec<Build> = candidate.to_vec();
+    builds.extend(base.iter().cloned());
+    let cand_side: Vec<usize> = (0..candidate.len()).collect();
+    let base_side: Vec<usize> = (candidate.len()..2 * candidate.len()).collect();
+    let mut opp_sides = Vec::with_capacity(opponents.len());
+    for o in opponents {
+        opp_sides.push((builds.len()..builds.len() + o.len()).collect::<Vec<usize>>());
+        builds.extend(o.iter().cloned());
+    }
     let (mut cand, mut basis) = (Score::default(), Score::default());
     let mut k = 0u32;
     let mut verdict = None;
@@ -139,12 +175,20 @@ pub fn pool_test(
         let mut pairs = Vec::new();
         for j in k / 2..k / 2 + count {
             let mut rng = Rng::derive(params.seed, &[9, u64::from(j)]);
-            let b = 2 + rng.below(pool.len());
+            let o = &opp_sides[rng.below(opponents.len())];
             let seed = rng.fight_seed();
-            pairs.push(Pair { a: 0, b, seed });
-            pairs.push(Pair { a: 1, b, seed });
+            pairs.push(SidePair {
+                a: cand_side.clone(),
+                b: o.clone(),
+                seed,
+            });
+            pairs.push(SidePair {
+                a: base_side.clone(),
+                b: o.clone(),
+                seed,
+            });
         }
-        let results = eval.play(&builds, &pairs)?;
+        let results = eval.play_sides(kind, &builds, &pairs)?;
         for r in results.chunks(2) {
             let (Some(c), Some(b)) = (r[0], r.get(1).copied().flatten()) else {
                 return Ok(None);
@@ -163,6 +207,60 @@ pub fn pool_test(
         }
     }
     Ok(Some(PoolTest::new(test.counts, cand, basis, verdict)))
+}
+
+/// Opponent sides for a [`side_test`] of a side whose leeks have `levels`: the suite's real
+/// compositions whose mean level is within `gap` of the side's (the nearest ones when none
+/// is); without compositions, `synthetic` sides of one build per leek, each within `gap`
+/// levels of that leek ([`crate::search::near_level`]), drawn from `seed`.
+pub fn opponent_sides(
+    suite: &lab_arena::Suite,
+    levels: &[u16],
+    gap: i32,
+    synthetic: usize,
+    seed: u64,
+) -> Vec<Vec<Build>> {
+    if levels.is_empty() || suite.builds.is_empty() {
+        return Vec::new();
+    }
+    let mean = levels.iter().map(|&l| f64::from(l)).sum::<f64>() / levels.len() as f64;
+    if !suite.compositions.is_empty() {
+        let dist = |c: &Vec<usize>| (suite.mean_level(c) - mean).abs();
+        let mut near: Vec<&Vec<usize>> = suite
+            .compositions
+            .iter()
+            .filter(|c| dist(c) <= f64::from(gap))
+            .collect();
+        if near.is_empty() {
+            let best = suite
+                .compositions
+                .iter()
+                .map(dist)
+                .fold(f64::INFINITY, f64::min);
+            near = suite
+                .compositions
+                .iter()
+                .filter(|c| dist(c) <= best + 1e-9)
+                .collect();
+        }
+        return near
+            .into_iter()
+            .map(|c| c.iter().map(|&i| suite.builds[i].clone()).collect())
+            .collect();
+    }
+    let per_leek: Vec<Vec<Build>> = levels
+        .iter()
+        .map(|&l| crate::search::near_level(&suite.builds, l, gap))
+        .collect();
+    (0..synthetic)
+        .map(|k| {
+            let mut rng = Rng::derive(seed, &[17, k as u64]);
+            per_leek
+                .iter()
+                .map(|p| p[rng.below(p.len())].clone())
+                .collect()
+        })
+        .collect()
 }
 
 /// What the local search may change.
@@ -621,7 +719,8 @@ pub struct ProfileOptions {
 /// the unspent capital; only the unspent one without a restat) goes to the profile's
 /// characteristic(s), the rest of the capital is kept; damage weapons and chips are re-picked
 /// among the leek's own and `freedom`'s items, newest first, preferring those scaling with the
-/// profile (at most one forgotten weapon); other chips and the components are kept.
+/// profile (at most one forgotten weapon); other chips and the components are kept, less those
+/// past the slots (they give nothing).
 pub fn profile_build(
     current: &Loadout,
     items: &Items,
@@ -629,7 +728,7 @@ pub fn profile_build(
     profile: Profile,
     options: ProfileOptions,
 ) -> Loadout {
-    let mut out = current.clone();
+    let mut out = current.without_dead_components(items);
     let mut alloc = out.allocation();
     let mut damage = unspent(current);
     if let Some(stat) = options.unspent_to {

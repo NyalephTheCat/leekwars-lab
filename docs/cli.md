@@ -117,13 +117,15 @@ lab plan forge ACCOUNT.toml [--previews FILE] [--candidates-out FILE] [--out FIL
                [--max-tries 3] [--chain 2] [--values FILE | --elo-per-unit X] [--habs-per-elo N]
 lab plan improve ACCOUNT.toml --leek NAME --ai A [--opponent-ai B] --pool SUITE [--restat] [--out FILE]
 lab plan test --ai A [--opponent-ai B] --pool SUITE --base NOW --candidate NEW [--elo0 0 --elo1 20]
+              [--fight-type solo|farmer|team --ally FILE… --ally-builds FILE --slot N]
 ```
 
 What an account owns and can get (stock, crafts, purchases, singletons, restat potions), the
 feasibility of a proposal for all its leeks, damage-profile builds, forge attempts valued with
 the server's odds, a constrained local search,
-and the sequential pool test of a candidate against the worn loadout (stored as a `validate`
-run): [Planning under an account's means](plan.md).
+and the sequential pool test of a candidate against the worn loadout, in solo fights or with
+its farmer or team against real compositions (stored as a `validate` run): [Planning under an
+account's means](plan.md).
 
 ## Tuning
 

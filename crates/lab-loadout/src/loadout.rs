@@ -226,11 +226,77 @@ impl Loadout {
         rules::total_capital(self.level).unwrap_or(0)
     }
 
-    /// Bonuses of the components (templates plus deltas); unknown components count for
-    /// nothing.
+    /// Which components count, in slot order: a component whose slots (3 for `recovery_core`
+    /// and `recovery_ram`, else 1) no longer fit in the leek's 8 gives nothing (the site's
+    /// `total_*` of leeks wearing more than 8 slots, e.g. a ninth component or a recovery
+    /// piece past the sixth slot). Components equipped on a leek beyond its slots happen when
+    /// a leek keeps pieces across a rebalance; the game shows them but the server ignores
+    /// them.
+    pub fn active_components(&self, items: &Items) -> Vec<bool> {
+        let mut used = 0u32;
+        self.components
+            .iter()
+            .map(|c| {
+                let n = items.component_slots(c.item);
+                let fits = used + n <= rules::COMPONENT_SLOTS;
+                if fits {
+                    used += n;
+                }
+                fits
+            })
+            .collect()
+    }
+
+    /// The loadout without its dead components (those [`Loadout::active_components`] leaves
+    /// out): the same final characteristics, within the slots.
+    pub fn without_dead_components(&self, items: &Items) -> Loadout {
+        let active = self.active_components(items);
+        Loadout {
+            components: self
+                .components
+                .iter()
+                .zip(active)
+                .filter(|(_, a)| *a)
+                .map(|(c, _)| c.clone())
+                .collect(),
+            ..self.clone()
+        }
+    }
+
+    /// Stats each component instance **creates**: stats of its alteration delta that its
+    /// template does not have (the forge's "exception" stats). A leek may have each such stat
+    /// created by one component only (`duplicate_exception_stat`, see
+    /// [`Loadout::duplicate_exception_stats`]).
+    pub fn exception_stats(slot: &ComponentSlot, items: &Items) -> Vec<Stat> {
+        let base = items.component_stats(slot.item);
+        slot.delta
+            .iter()
+            .filter(|(s, v)| **v != 0 && !base.iter().any(|(b, _)| b == *s))
+            .map(|(s, _)| *s)
+            .collect()
+    }
+
+    /// Exception stats created by more than one component of the leek, with the slots that
+    /// create them. The server refuses to equip such a component (`leek/add-component`), to
+    /// alter one into that state (`component/alter`: 409 `duplicate_exception_stat`), and
+    /// `loadout/apply` skips it.
+    pub fn duplicate_exception_stats(&self, items: &Items) -> BTreeMap<Stat, Vec<usize>> {
+        let mut by: BTreeMap<Stat, Vec<usize>> = BTreeMap::new();
+        for (i, c) in self.components.iter().enumerate() {
+            for s in Self::exception_stats(c, items) {
+                by.entry(s).or_default().push(i);
+            }
+        }
+        by.retain(|_, v| v.len() > 1);
+        by
+    }
+
+    /// Bonuses of the components that count ([`Loadout::active_components`]): templates plus
+    /// deltas; unknown components count for nothing.
     pub fn component_bonuses(&self, items: &Items) -> Stats {
         let mut s = Stats::ZERO;
-        for c in &self.components {
+        let active = self.active_components(items);
+        for (c, _) in self.components.iter().zip(active).filter(|(_, a)| *a) {
             for &(stat, v) in items.component_stats(c.item) {
                 s[stat] += v;
             }

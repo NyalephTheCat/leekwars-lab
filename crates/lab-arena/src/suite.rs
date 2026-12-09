@@ -147,8 +147,13 @@ pub struct Draw {
     pub min_level: i32,
     /// Highest level kept.
     pub max_level: i32,
-    /// Distinct builds kept (evenly spaced over the corpus order).
+    /// Distinct builds kept (evenly spaced over the corpus order); with `sides`, distinct
+    /// compositions kept.
     pub limit: usize,
+    /// Keep every side of every fight read as a **composition** (the leeks that fought
+    /// together), whose mean level is within `min_level`–`max_level`: farmer and team
+    /// evaluations then meet real compositions rather than leeks drawn one by one.
+    pub sides: bool,
 }
 
 impl Default for Draw {
@@ -159,6 +164,7 @@ impl Default for Draw {
             min_level: 1,
             max_level: 301,
             limit: 200,
+            sides: false,
         }
     }
 }
@@ -208,6 +214,10 @@ pub struct SuiteFile {
     /// Listed builds.
     #[serde(default)]
     pub builds: Vec<Build>,
+    /// Listed compositions: indices into `builds` of leeks that fight together (farmer and
+    /// team suites).
+    #[serde(default)]
+    pub compositions: Vec<Vec<usize>>,
     /// Builds drawn from a corpus.
     #[serde(default)]
     pub draw: Option<Draw>,
@@ -245,6 +255,24 @@ pub struct Suite {
     pub builds: Vec<Build>,
     /// Where drawn builds came from (corpus, filters, counts).
     pub provenance: Option<Value>,
+    /// Real compositions (build indices of the leeks of one side of a real fight), when the
+    /// draw kept them (`sides`): farmer and team pairs draw whole compositions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<Vec<usize>>,
+}
+
+impl Suite {
+    /// Mean level of some builds of the pool.
+    pub fn mean_level(&self, builds: &[usize]) -> f64 {
+        if builds.is_empty() {
+            return 0.0;
+        }
+        builds
+            .iter()
+            .map(|&b| f64::from(self.builds[b].level))
+            .sum::<f64>()
+            / builds.len() as f64
+    }
 }
 
 /// Pair `k` of a suite: the engine seed and the build of every slot.
@@ -304,15 +332,51 @@ impl SuiteFile {
         };
         let mut builds = self.builds.clone();
         let mut provenance = None;
+        if let Some(bad) = self
+            .compositions
+            .iter()
+            .flatten()
+            .find(|&&i| i >= builds.len())
+        {
+            return Err(Error::Suite(format!(
+                "composition index {bad} but the suite lists {} builds",
+                builds.len()
+            )));
+        }
+        let mut compositions: Vec<Vec<usize>> = self
+            .compositions
+            .iter()
+            .filter(|c| !c.is_empty())
+            .cloned()
+            .collect();
         if let Some(draw) = &self.draw {
-            let (drawn, info) = draw_builds(draw, self.fight_type, private_root)?;
+            let (drawn, comps, info) = draw_builds(draw, self.fight_type, private_root)?;
+            let mut index = Vec::with_capacity(drawn.len());
             for b in drawn {
-                if !builds.iter().any(|x| x.same_as(&b)) {
-                    builds.push(b);
+                match builds.iter().position(|x| x.same_as(&b)) {
+                    Some(i) => index.push(i),
+                    None => {
+                        index.push(builds.len());
+                        builds.push(b);
+                    }
                 }
             }
+            compositions.extend(
+                comps
+                    .into_iter()
+                    .map(|c| c.into_iter().map(|i| index[i]).collect::<Vec<_>>()),
+            );
             provenance = Some(info);
         }
+        if self.fight_type == FightKind::Solo {
+            compositions.clear();
+        }
+        let team_size = compositions
+            .iter()
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+            .max(team_size);
         if builds.is_empty() {
             return Err(Error::Suite(format!(
                 "suite `{}` has no build (list [[builds]] or add a [draw])",
@@ -333,17 +397,17 @@ impl SuiteFile {
             data: self.data.clone(),
             builds,
             provenance,
+            compositions,
         })
     }
 }
 
+/// Drawn builds, compositions (indices into them) and provenance.
+type Drawn = (Vec<Build>, Vec<Vec<usize>>, Value);
+
 /// Reads leeks of real fights: their characteristics and equipment, as the fight record
-/// gives them.
-fn draw_builds(
-    draw: &Draw,
-    kind: FightKind,
-    private_root: Option<&Path>,
-) -> Result<(Vec<Build>, Value), Error> {
+/// gives them; with `sides`, the compositions too.
+fn draw_builds(draw: &Draw, kind: FightKind, private_root: Option<&Path>) -> Result<Drawn, Error> {
     let dir = PathBuf::from(&draw.corpus);
     let dir = if dir.is_absolute() {
         dir
@@ -367,6 +431,7 @@ fn draw_builds(
         .raw_records()
         .map_err(|e| Error::Suite(format!("corpus {}: {e}", dir.display())))?;
     let mut pool: Vec<Build> = Vec::new();
+    let mut comps: Vec<Vec<usize>> = Vec::new();
     let mut fights = 0usize;
     for record in records {
         let record = record.map_err(|e| Error::Suite(format!("corpus {}: {e}", dir.display())))?;
@@ -376,6 +441,7 @@ fn draw_builds(
         fights += 1;
         let fight_id = record.get("id").and_then(Value::as_i64).unwrap_or(0);
         let leeks = record.pointer("/data/leeks").and_then(Value::as_array);
+        let mut sides: std::collections::BTreeMap<i64, Vec<Build>> = Default::default();
         for l in leeks.into_iter().flatten() {
             let int = |k: &str| {
                 l.get(k)
@@ -398,7 +464,7 @@ fn draw_builds(
                 continue;
             }
             let level = int("level");
-            if level < draw.min_level || level > draw.max_level {
+            if !draw.sides && (level < draw.min_level || level > draw.max_level) {
                 continue;
             }
             let build = Build {
@@ -419,13 +485,75 @@ fn draw_builds(
                 weapons: ids("weapons"),
                 chips: ids("chips"),
             };
-            if !pool.iter().any(|b| b.same_as(&build)) {
+            if draw.sides {
+                let team = l.get("team").and_then(Value::as_i64).unwrap_or(0);
+                sides.entry(team).or_default().push(build);
+            } else if !pool.iter().any(|b| b.same_as(&build)) {
                 pool.push(build);
             }
         }
+        for side in sides.into_values() {
+            let mean =
+                side.iter().map(|b| f64::from(b.level)).sum::<f64>() / side.len().max(1) as f64;
+            if mean < f64::from(draw.min_level) || mean > f64::from(draw.max_level) {
+                continue;
+            }
+            let mut c: Vec<usize> = side
+                .into_iter()
+                .map(|b| match pool.iter().position(|x| x.same_as(&b)) {
+                    Some(i) => i,
+                    None => {
+                        pool.push(b);
+                        pool.len() - 1
+                    }
+                })
+                .collect();
+            let mut key = c.clone();
+            key.sort_unstable();
+            if !comps.iter().any(|x| {
+                let mut y = x.clone();
+                y.sort_unstable();
+                y == key
+            }) {
+                comps.push(std::mem::take(&mut c));
+            }
+        }
+    }
+    let limit = draw.limit.max(1);
+    if draw.sides {
+        let found = comps.len();
+        let kept: Vec<Vec<usize>> = if found <= limit {
+            comps
+        } else {
+            (0..limit)
+                .map(|i| comps[i * found / limit].clone())
+                .collect()
+        };
+        // Keep only the builds the kept compositions use, renumbered.
+        let mut used: Vec<usize> = kept.iter().flatten().copied().collect();
+        used.sort_unstable();
+        used.dedup();
+        let builds: Vec<Build> = used.iter().map(|&i| pool[i].clone()).collect();
+        let kept: Vec<Vec<usize>> = kept
+            .into_iter()
+            .map(|c| {
+                c.into_iter()
+                    .map(|i| used.binary_search(&i).unwrap_or(0))
+                    .collect()
+            })
+            .collect();
+        let info = serde_json::json!({
+            "corpus": draw.corpus,
+            "fight_types": types,
+            "levels": [draw.min_level, draw.max_level],
+            "fights_read": fights,
+            "distinct_compositions": found,
+            "kept_compositions": kept.len(),
+            "builds": builds.len(),
+        });
+        return Ok((builds, kept, info));
     }
     let found = pool.len();
-    let limit = draw.limit.max(1);
     let kept: Vec<Build> = if pool.len() <= limit {
         pool
     } else {
@@ -441,7 +569,7 @@ fn draw_builds(
         "distinct_builds": found,
         "kept": kept.len(),
     });
-    Ok((kept, info))
+    Ok((kept, Vec::new(), info))
 }
 
 impl Suite {
@@ -469,6 +597,9 @@ impl Suite {
             .wrapping_add(u64::from(index).wrapping_mul(0x9E37_79B9_7F4A_7C15)));
         rng.next();
         let n = self.builds.len();
+        if !self.compositions.is_empty() && self.fight_type != FightKind::Solo {
+            return self.composition_pair(index, &mut rng);
+        }
         let side1: Vec<usize> = (0..self.team_size).map(|_| rng.below(n)).collect();
         let side2: Vec<usize> = match self.pairing {
             Pairing::Mirror => side1.clone(),
@@ -489,6 +620,40 @@ impl Suite {
                     }
                 })
                 .collect(),
+        };
+        let seed = 1 + (rng.next() % (i32::MAX as u64 - 1)) as i32;
+        PairSpec {
+            index,
+            seed,
+            builds: [side1, side2],
+        }
+    }
+
+    /// A pair of real compositions: side 1 drawn among all, side 2 by the pairing (near
+    /// level: mean levels within `level_gap`, the nearest when none is).
+    fn composition_pair(&self, index: u32, rng: &mut Rng) -> PairSpec {
+        let comps = &self.compositions;
+        let side1 = comps[rng.below(comps.len())].clone();
+        let side2 = match self.pairing {
+            Pairing::Mirror => side1.clone(),
+            Pairing::Random => comps[rng.below(comps.len())].clone(),
+            Pairing::NearLevel => {
+                let level = self.mean_level(&side1);
+                let gap = |c: &Vec<usize>| (self.mean_level(c) - level).abs();
+                let near: Vec<&Vec<usize>> = comps
+                    .iter()
+                    .filter(|c| gap(c) <= f64::from(self.level_gap))
+                    .collect();
+                if near.is_empty() {
+                    comps
+                        .iter()
+                        .min_by(|a, b| gap(a).total_cmp(&gap(b)))
+                        .cloned()
+                        .unwrap_or_else(|| side1.clone())
+                } else {
+                    near[rng.below(near.len())].clone()
+                }
+            }
         };
         let seed = 1 + (rng.next() % (i32::MAX as u64 - 1)) as i32;
         PairSpec {
@@ -643,6 +808,89 @@ mod tests {
                 assert_ne!(x.ai, y.ai);
             }
         }
+    }
+
+    fn fight(id: i64, kind: i64, sides: &[&[(i64, i32, i32)]]) -> Value {
+        let leeks: Vec<Value> = sides
+            .iter()
+            .enumerate()
+            .flat_map(|(t, side)| {
+                side.iter().map(move |&(leek, level, life)| {
+                    serde_json::json!({
+                        "id": leek, "team": t + 1, "type": 0, "summon": false, "level": level,
+                        "life": life, "tp": 10, "mp": 3,
+                        "equipment": {"weapons": [37], "chips": [], "components": []},
+                    })
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "id": id, "type": kind, "date": 1_796_000_000 + id, "data": {"leeks": leeks},
+        })
+    }
+
+    #[test]
+    fn draws_keep_real_compositions() {
+        let dir = tempfile::tempdir().unwrap();
+        let corpus = leekwars_fightlog::corpus::Corpus::new(dir.path());
+        corpus
+            .add([
+                fight(
+                    1,
+                    1,
+                    &[
+                        &[(1, 100, 900), (2, 102, 950)],
+                        &[(3, 101, 800), (4, 99, 700)],
+                    ],
+                ),
+                fight(
+                    2,
+                    1,
+                    &[
+                        &[(5, 200, 2000), (6, 200, 2100)],
+                        &[(1, 100, 900), (2, 102, 950)],
+                    ],
+                ),
+                fight(3, 0, &[&[(7, 100, 1)], &[(8, 100, 2)]]),
+            ])
+            .unwrap();
+        let text = format!(
+            "name = 'f'\nfight_type = 'farmer'\nteam_size = 2\nlevel_gap = 10\n\
+             [draw]\ncorpus = '{}'\nsides = true\nmax_level = 150\n",
+            dir.path().display()
+        );
+        let suite = SuiteFile::from_toml(&text).unwrap().resolve(None).unwrap();
+        // Three distinct sides near levels 100 (the first fight's two, the second's loser
+        // seen twice), the level-200 side left out by its mean level; solo fights not read.
+        assert_eq!(suite.compositions.len(), 2);
+        assert_eq!(suite.builds.len(), 4);
+        for c in &suite.compositions {
+            assert_eq!(c.len(), 2);
+            assert!(suite.mean_level(c) < 150.0);
+        }
+        for i in 0..50 {
+            let p = suite.pair(i);
+            assert!(suite.compositions.contains(&p.builds[0]));
+            assert!(suite.compositions.contains(&p.builds[1]));
+        }
+        // Without compositions the stored JSON (and the hash) of older suites is unchanged.
+        let mut plain = suite.clone();
+        plain.compositions.clear();
+        assert!(plain.to_json().get("compositions").is_none());
+    }
+
+    #[test]
+    fn listed_compositions_are_checked_and_drawn_whole() {
+        let mut file = SuiteFile::from_toml(FILE).unwrap();
+        file.fight_type = FightKind::Team;
+        file.team_size = Some(1);
+        file.compositions = vec![vec![0, 1], vec![2]];
+        let suite = file.resolve(None).unwrap();
+        assert_eq!(suite.team_size, 2);
+        let p = suite.pair(0);
+        assert!(suite.compositions.contains(&p.builds[0]));
+        file.compositions = vec![vec![0, 3]];
+        assert!(file.resolve(None).is_err());
     }
 
     #[test]

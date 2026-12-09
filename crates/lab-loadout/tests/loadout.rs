@@ -337,3 +337,54 @@ fn generation_is_deterministic() {
     assert_eq!(a, b);
     assert_eq!(a.hash(), b.hash());
 }
+
+#[test]
+fn components_past_the_eight_slots_give_nothing() {
+    // The site's totals (2026-12-09, 40 leek snapshots of 7 accounts): a leek wearing
+    // apple, ram, propulsor, ram and a recovery core (3 slots) after five one-slot pieces
+    // gets nothing from the recovery core; a ninth one-slot piece gives nothing either.
+    let items = items();
+    let slot = |item: i32| ComponentSlot {
+        item,
+        delta: Default::default(),
+    };
+    let base = Loadout {
+        name: "t".into(),
+        level: 223,
+        components: vec![
+            slot(316),
+            slot(407), // recovery_ram: 3 slots
+            slot(321),
+            slot(313),
+            slot(317),
+            slot(290),
+            slot(406), // recovery_core: slots 9 to 11, dead
+        ],
+        ..Loadout::default()
+    };
+    assert_eq!(
+        base.active_components(&items),
+        vec![true, true, true, true, true, true, false]
+    );
+    let without = base.without_dead_components(&items);
+    assert_eq!(without.components.len(), 6);
+    assert_eq!(base.stats(&items), without.stats(&items));
+    // Three one-slot pieces fewer, the recovery core fits (3 + 1 + 1 + 3 slots) and counts.
+    let alive = Loadout {
+        components: vec![slot(316), slot(407), slot(321), slot(406)],
+        ..base.clone()
+    };
+    assert_eq!(alive.active_components(&items), vec![true; 4]);
+    // It gains the recovery core's 19 cores and loses the core's 4.
+    assert_eq!(
+        alive.stats(&items)[Stat::Cores] - base.stats(&items)[Stat::Cores],
+        19 - 4
+    );
+    let v = validate(&base, &items, &Policy::default());
+    assert!(
+        v.errors()
+            .any(|e| matches!(e, lab_loadout::Issue::ComponentSlots { used: 11, dead } if dead == &["recovery_core".to_string()])),
+        "{:?}",
+        v.issues
+    );
+}

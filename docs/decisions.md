@@ -232,3 +232,37 @@ machines; they never enter a verdict. Native AIs have no operation budget: their
 their search budgets (states, iterations), which keep them deterministic; time caps exist but
 are off by default.
 
+
+## B-026 — A created stat once per leek, checked before the forge and the equip · 2026-12-09
+
+The server refuses a component alteration that would create a stat (one the component's template
+lacks) another component of the leek already created (`component/alter`: 409
+`duplicate_exception_stat`, nothing spent), refuses equipping such a piece and skips it in
+`loadout/apply`; its preview does not check it. The rule is per leek and per stat, across the
+leek's components: three refusals of +life on a `thokozani` came after +life on the `core3` of
+the same leeks, while +life on components with life in their template went through after it.
+The validator reports it as an error, the forge planner drops such recipes and reserves a
+created stat for the first component it plans it on (every planned attempt assumed to succeed),
+and `lab plan alter` respects it. Rejected: relying on previews (they answer with odds).
+
+## B-027 — Components past the 8 slots count for nothing · 2026-12-09
+
+Leeks can keep more components than their slots hold (pieces returned by a rebalance, recovery
+pieces taking 3 slots). The site's totals of the 20 leeks of the user's accounts, in two
+snapshots, match the characteristics bought plus the components that fit in slot order, 40 of 40,
+and miss 3 when every worn component counts. The model counts only those
+(`Loadout::active_components`), keeps the dead ones worn for availability (their copies are not
+free), and drops them from implicit targets and before fights. Whether the server stops at the
+first piece that overflows or skips it and continues cannot be told from these leeks (the dead
+pieces were always last); the model skips it and continues.
+
+## B-028 — Farmer and team tests play whole sides against real compositions · 2026-12-09
+
+A loadout change is judged in each fight type the leek plays: the pool test is generalised to
+sides (`side_test`), the candidate side and the base side differing by one leek, against
+opponent sides drawn from a suite's compositions (real sides of real fights, kept whole: suites
+gained optional `compositions`, absent from older suites' JSON so their hashes stay). Pairing
+reuses the solo test's draws and statistics unchanged (a one-leek side is the solo test,
+fight for fight). Rejected: farmer and team suites of leeks drawn one by one (random teams of
+unrelated leeks do not look like real matchmaking), scoring a leek inside its team by its own
+damage or survival (the team's result is what the player gets).

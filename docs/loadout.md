@@ -12,7 +12,8 @@ values), **weapons** (item ids, in the order the AI sees them), **chips** (chip 
 their item ids) and **components** (item ids, the fight records' `template`), each with the
 **alteration delta** of that instance. Hats, skins and the farmer have no effect on fights; the
 AI is chosen separately. Final characteristics = base of the level + what the capital buys +
-component bonuses (template and delta): what the engine receives (B-011).
+bonuses (template and delta) of the components within the 8 slots: what the engine receives
+(B-011, B-027).
 
 Files are TOML (or JSON, the same fields). Items are ids or names: the weapon, chip or
 component name (`m_laser`, `plasma`, `core3`) or the item name (`weapon_m_laser`).
@@ -49,7 +50,8 @@ join any suite.
 | Weapon slots | 2 below level 100, 3 below 200, 4 from 200 | client `group.vue`, server `max_weapons` |
 | Forgotten weapons | at most one per leek | client `leek.vue` (`error_weapon_two_forgotten`) |
 | Chip slots | one per point of **total** RAM (base, capital, components) | client `leek.vue`; the engine drops chips beyond RAM |
-| Component slots | 8; `recovery_core` and `recovery_ram` take 3 each | client `leek.vue`, generator `LoadoutClass.java` |
+| Component slots | 8; `recovery_core` and `recovery_ram` take 3 each; past the 8 (in slot order) a worn component gives nothing | client `leek.vue`, generator `LoadoutClass.java`; site totals ([Planning](plan.md)) |
+| Exception stats | a stat an alteration adds to a component whose template lacks it is created by that piece; each stat is created by one component of a leek at most (`duplicate_exception_stat`) | server refusals, client `leek.vue` ([Planning](plan.md)) |
 | Items | each at most once; item level ≤ leek level (components: their item's level) | client `leek.vue` |
 | Obtainable | buyable (habs or crystals), on the market, or the result of a crafting scheme | game data `items` and `schemes` |
 
@@ -57,7 +59,8 @@ The validator reports, with the numbers involved: level out of range, capital ov
 (`capital: 1852 assigned but a level-301 leek has 1780 (72 over)`), capital assigned that buys
 nothing (`tp: 50 capital assigned but only 30 buys points (the next purchase costs 35); 20
 wasted`, a warning), capital left unspent (warning), unknown items, item levels, duplicates,
-weapon, chip and component slots, two forgotten weapons, unobtainable items (a warning, an
+weapon, chip and component slots (naming the components that give nothing), two forgotten
+weapons, two components creating the same stat, unobtainable items (a warning, an
 error with `--obtainable`) and a final life below 1.
 
 ## Real leeks

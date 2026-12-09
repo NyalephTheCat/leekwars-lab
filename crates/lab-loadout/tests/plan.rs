@@ -417,3 +417,49 @@ fn an_owned_admin_restat_potion_is_used_first() {
     assert_eq!(check.steps.len(), 1);
     assert_eq!(check.steps[0].item, RESTAT_ADMIN_POTION);
 }
+
+#[test]
+fn opponent_sides_are_real_compositions_near_our_mean_level() {
+    use lab_arena::suite::{Build, FightKind, Pairing, Suite};
+    use lab_loadout::plan::opponent_sides;
+    let b = |level: i32| Build {
+        level,
+        ..Build::default()
+    };
+    let mut suite = Suite {
+        format: 1,
+        name: "t".into(),
+        description: String::new(),
+        fight_type: FightKind::Farmer,
+        context: "garden".into(),
+        team_size: 2,
+        max_turns: 64,
+        seed: 1,
+        pairing: Pairing::NearLevel,
+        level_gap: 10,
+        data: None,
+        builds: vec![b(100), b(104), b(200), b(196), b(50)],
+        provenance: None,
+        compositions: vec![vec![0, 1], vec![2, 3], vec![4]],
+    };
+    // Our side at levels 98 and 106 (mean 102): the 100/104 composition only.
+    let o = opponent_sides(&suite, &[98, 106], 10, 50, 3);
+    assert_eq!(o.len(), 1);
+    assert_eq!(
+        o[0].iter().map(|x| x.level).collect::<Vec<_>>(),
+        vec![100, 104]
+    );
+    // Nothing within the gap: the nearest composition(s).
+    let o = opponent_sides(&suite, &[140, 140], 10, 50, 3);
+    assert_eq!(o.len(), 1);
+    assert_eq!(o[0][0].level, 100);
+    // Without compositions: synthetic sides, one near-level build per leek of ours.
+    suite.compositions.clear();
+    let o = opponent_sides(&suite, &[100, 200], 10, 40, 3);
+    assert_eq!(o.len(), 40);
+    for side in &o {
+        assert!((side[0].level - 100).abs() <= 10);
+        assert!((side[1].level - 200).abs() <= 10);
+    }
+    assert_eq!(o, opponent_sides(&suite, &[100, 200], 10, 40, 3));
+}

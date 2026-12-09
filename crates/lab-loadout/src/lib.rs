@@ -21,6 +21,8 @@
 //!   purchases, restat potions), checked for all its leeks at once;
 //! - [`plan`]: a leek's changes under its account's means: a constrained local search and the
 //!   paired test of a candidate against the worn loadout on a pool;
+//! - [`reoptimize`]: one leek's changes after a level-up, by tier (spend the new capital and
+//!   re-equip owned items; purchases, restat, forge as options), played in each fight type;
 //! - [`store`]: runs, archives and evaluations in the ledger.
 //!
 //! Design and reasons: `docs/loadout.md`.
@@ -36,13 +38,14 @@ pub mod import;
 pub mod items;
 pub mod loadout;
 pub mod plan;
+pub mod reoptimize;
 pub mod rules;
 pub mod search;
 pub mod store;
 pub mod validate;
 
 pub use descriptor::{Descriptor, describe};
-pub use eval::{Evaluator, Score};
+pub use eval::{Evaluator, Score, SidePair};
 pub use generate::{Archetype, ItemPolicy, Rng};
 pub use items::{ItemRef, Items, Kind};
 pub use loadout::{ComponentSlot, Loadout, LoadoutFile};

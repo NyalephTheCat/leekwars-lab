@@ -122,10 +122,21 @@ pub enum Issue {
         /// Total RAM (base, capital and components).
         ram: i32,
     },
-    /// Components need more than the 8 slots.
+    /// Components need more than the 8 slots (those past the slots give nothing).
     ComponentSlots {
         /// Slots taken.
         used: u32,
+        /// Components that give nothing (past the slots, in slot order).
+        #[serde(default)]
+        dead: Vec<String>,
+    },
+    /// Two components create the same stat (a stat their template does not have, added by
+    /// an alteration): the server refuses it (`duplicate_exception_stat`).
+    DuplicateExceptionStat {
+        /// The stat.
+        stat: Stat,
+        /// The components creating it.
+        components: Vec<String>,
     },
     /// An item players cannot own (not buyable, not on the market, not craftable).
     NotObtainable {
@@ -222,10 +233,21 @@ impl fmt::Display for Issue {
                 "{count} chips but total RAM is {ram} (one chip per RAM point: base 6, \
                  capital and components)"
             ),
-            Issue::ComponentSlots { used } => write!(
+            Issue::ComponentSlots { used, dead } => write!(
                 f,
                 "components take {used} slots, a leek has {COMPONENT_SLOTS} \
-                 (recovery_core and recovery_ram take 3 each)"
+                 (recovery_core and recovery_ram take 3 each); past them, giving nothing: {}",
+                if dead.is_empty() {
+                    "the last ones".to_owned()
+                } else {
+                    dead.join(", ")
+                }
+            ),
+            Issue::DuplicateExceptionStat { stat, components } => write!(
+                f,
+                "{stat} is created by {} (an alteration adding a stat the component does not \
+                 have): one component per leek may create a stat (duplicate_exception_stat)",
+                components.join(" and ")
             ),
             Issue::NotObtainable { kind, id, name, .. } => write!(
                 f,
@@ -411,7 +433,23 @@ pub fn validate(l: &Loadout, items: &Items, policy: &Policy) -> Validation {
         .map(|c| items.component_slots(c.item))
         .sum();
     if used > COMPONENT_SLOTS {
-        issues.push(Issue::ComponentSlots { used });
+        let dead = l
+            .components
+            .iter()
+            .zip(l.active_components(items))
+            .filter(|(_, a)| !*a)
+            .map(|(c, _)| items.name(Kind::Component, c.item))
+            .collect();
+        issues.push(Issue::ComponentSlots { used, dead });
+    }
+    for (stat, slots) in l.duplicate_exception_stats(items) {
+        issues.push(Issue::DuplicateExceptionStat {
+            stat,
+            components: slots
+                .iter()
+                .map(|&i| items.name(Kind::Component, l.components[i].item))
+                .collect(),
+        });
     }
     if stats[Stat::Life] < 1 {
         issues.push(Issue::Life {

@@ -33,11 +33,23 @@ fight_types = ["solo"]          # which fights to read leeks from (default: the 
 min_level = 1
 max_level = 301
 limit = 200                     # distinct builds kept, evenly spaced over the corpus
+sides = false                   # keep real compositions (farmer and team suites)
 ```
 
 Build fields default to the scenario format's (level 1, 100 life, 10 TP, 3 MP, frequency 100,
 1 core, 6 RAM). Drawn builds take each real leek's characteristics and equipment as its fight
 record gives them; duplicates are dropped.
+
+## Compositions
+
+Farmer and team fights are fought by **compositions**, not by leeks drawn one by one. A farmer
+or team suite can hold them: `compositions = [[0, 1, 2], [3, 4]]` lists sides by index into the
+listed `[[builds]]`, and a draw with `sides = true` keeps every side of every fight it reads (the
+leeks that fought together, as the record gives them), filtered by the side's **mean** level,
+`limit` counting compositions. The team size becomes the largest composition's. Pairs of such a
+suite draw whole compositions: side 1 among all, side 2 by the pairing (near level: mean levels
+within `level_gap`). Suites without compositions store and hash exactly as before.
+`lab plan test --fight-type farmer|team` plays our side against them ([Planning](plan.md)).
 
 ## Resolution and versions
 

@@ -239,8 +239,40 @@ pub struct TestArgs {
     /// A label stored with the run.
     #[arg(long, default_value = "")]
     label: String,
+    /// Fight type: solo, farmer or team (default: the pool suite's).
+    #[arg(long)]
+    fight_type: Option<String>,
+    /// Farmer and team fights: another leek of our side (a loadout file), in side order.
+    #[arg(long)]
+    ally: Vec<PathBuf>,
+    /// Farmer and team fights: other leeks of our side given by their final
+    /// characteristics (a TOML or JSON file of suite `[[builds]]`), after the `--ally` ones.
+    #[arg(long)]
+    ally_builds: Option<PathBuf>,
+    /// Position of the tested leek in our side (0: first).
+    #[arg(long, default_value_t = 0)]
+    slot: usize,
+    /// Farmer and team fights without real compositions in the pool: synthetic sides drawn.
+    #[arg(long, default_value_t = 200)]
+    synthetic_sides: usize,
     #[command(flatten)]
     run: RunArgs,
+}
+
+/// A file of suite builds (`[[builds]]`).
+#[derive(Deserialize)]
+struct BuildsFile {
+    builds: Vec<lab_arena::suite::Build>,
+}
+
+fn read_builds(path: &Path) -> Result<Vec<lab_arena::suite::Build>> {
+    let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
+    let f: BuildsFile = if text.trim_start().starts_with('{') {
+        serde_json::from_str(&text)?
+    } else {
+        toml::from_str(&text)?
+    };
+    Ok(f.builds)
 }
 
 #[derive(Args)]
@@ -339,9 +371,11 @@ fn read_account(path: &Path, items: &Items) -> Result<Account> {
     let mut leeks = Vec::new();
     for e in &file.leeks {
         let current = Loadout::read(&at(&e.current), items)?;
+        // Without a proposal the leek keeps its loadout, less the components past its slots
+        // (they give nothing; unequipping them frees their copies).
         let target = match &e.target {
             Some(t) => Loadout::read(&at(t), items)?,
-            None => current.clone(),
+            None => current.without_dead_components(items),
         };
         leeks.push(LeekChange {
             name: e.name.clone(),
@@ -716,9 +750,11 @@ fn improve(args: ImproveArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
 }
 
 fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
+    use lab_arena::suite::FightKind;
     let f = fights(&args.run)?;
-    let base = Loadout::read(&args.base, &f.items)?;
-    let cand = Loadout::read(&args.candidate, &f.items)?;
+    // Components past the slots give nothing: the fights are the same without them.
+    let base = Loadout::read(&args.base, &f.items)?.without_dead_components(&f.items);
+    let cand = Loadout::read(&args.candidate, &f.items)?.without_dead_components(&f.items);
     for (name, l) in [("base", &base), ("candidate", &cand)] {
         let v = validate(l, &f.items, &Policy::default());
         if !v.is_valid() {
@@ -730,7 +766,59 @@ fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         bail!("base and candidate levels differ");
     }
     let (suite_id, suite) = pool(ledger, &args.pool, &f)?;
-    let opponents = near_level(&suite.builds, base.level, args.level_gap);
+    let kind = match args.fight_type.as_deref() {
+        None => suite.fight_type,
+        Some("solo") => FightKind::Solo,
+        Some("farmer") => FightKind::Farmer,
+        Some("team") => FightKind::Team,
+        Some(other) => bail!("--fight-type {other}: solo, farmer or team"),
+    };
+    let mut allies: Vec<lab_arena::suite::Build> = Vec::new();
+    let mut ally_levels: Vec<u16> = Vec::new();
+    for p in &args.ally {
+        let l = Loadout::read(p, &f.items)?.without_dead_components(&f.items);
+        ally_levels.push(l.level);
+        allies.push(l.to_build(&f.items));
+    }
+    if let Some(p) = &args.ally_builds {
+        for b in read_builds(p)? {
+            ally_levels.push(u16::try_from(b.level.clamp(1, 301)).unwrap_or(1));
+            allies.push(b);
+        }
+    }
+    if kind == FightKind::Solo && !allies.is_empty() {
+        bail!("solo fights have no allies");
+    }
+    if args.slot > allies.len() {
+        bail!(
+            "--slot {} but our side has {} other leeks",
+            args.slot,
+            allies.len()
+        );
+    }
+    let side = |b: lab_arena::suite::Build| {
+        let mut v = allies.clone();
+        v.insert(args.slot, b);
+        v
+    };
+    let cand_side = side(cand.to_build(&f.items));
+    let base_side = side(base.to_build(&f.items));
+    let mut levels = ally_levels.clone();
+    levels.insert(args.slot, base.level);
+    let opponents: Vec<Vec<lab_arena::suite::Build>> = if kind == FightKind::Solo {
+        near_level(&suite.builds, base.level, args.level_gap)
+            .into_iter()
+            .map(|b| vec![b])
+            .collect()
+    } else {
+        plan::opponent_sides(
+            &suite,
+            &levels,
+            args.level_gap,
+            args.synthetic_sides,
+            args.seed,
+        )
+    };
     let mut eval = evaluator(
         &f,
         ledger,
@@ -766,19 +854,23 @@ fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             engine_version_id: engine_id,
             params: json!({
                 "label": args.label, "base": base, "candidate": cand,
-                "opponent_ai": args.opponent_ai,
+                "opponent_ai": args.opponent_ai, "fight_type": kind.name(),
+                "allies": allies, "slot": args.slot,
+                "compositions": !suite.compositions.is_empty() && kind != FightKind::Solo,
                 "level_gap": args.level_gap, "opponents": opponents.len(), "test": params,
             }),
         },
     )?;
     let started = std::time::Instant::now();
-    let Some(r) = plan::pool_test(&mut eval, &f.items, &cand, &base, &opponents, &params)? else {
+    let Some(r) = plan::side_test(&mut eval, kind, &cand_side, &base_side, &opponents, &params)?
+    else {
         store::finish_run(ledger, run_id, "cancelled", &Value::Null)?;
         bail!("cancelled");
     };
     let summary = json!({
         "verdict": r.verdict, "gain": r.gain, "difference": r.difference,
         "candidate": r.candidate, "base": r.base, "fights": eval.fights(),
+        "fight_type": kind.name(), "opponents": opponents.len(),
         "seconds": started.elapsed().as_secs_f64(),
     });
     store::save_generation(
@@ -810,8 +902,9 @@ fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
     } else {
         eprintln!();
         println!(
-            "validate run #{run_id} · {} · {} observations · pool Elo gain {:+.1} [{:+.1}, {:+.1}] · \
-             candidate {:.3} vs base {:.3} against the pool · {} fights",
+            "validate run #{run_id} · {} · {} · {} observations · pool Elo gain {:+.1} \
+             [{:+.1}, {:+.1}] · candidate {:.3} vs base {:.3} against the pool · {} fights",
+            kind.name(),
             r.verdict
                 .map(|v| v.describe("candidate", "base"))
                 .unwrap_or_else(|| "undecided".into()),
@@ -952,7 +1045,12 @@ fn forge(args: ForgeArgs) -> Result<()> {
         // and charges beyond 25 % need the instance's metabolism).
         let mut out = String::new();
         for l in &leeks {
+            let active = l.loadout.active_components(&items);
             for (si, slot) in l.loadout.components.iter().enumerate() {
+                if !active[si] {
+                    continue;
+                }
+                let blocked = forge::blocked_stats(&items, &l.loadout.components, si);
                 let mut stats: BTreeMap<Stat, i32> =
                     items.component_stats(slot.item).iter().copied().collect();
                 for (s, p) in &slot.delta {
@@ -965,7 +1063,8 @@ fn forge(args: ForgeArgs) -> Result<()> {
                     break_charge: args.break_charge,
                 };
                 let mut by_stat: BTreeMap<Stat, (Ranked, Ranked)> = BTreeMap::new();
-                for a in forge::candidates(&items, &rules, slot.item, &slot.delta, &owned) {
+                for a in forge::candidates(&items, &rules, slot.item, &slot.delta, &owned, &blocked)
+                {
                     let Some((&stat, _)) = a.gains.iter().next() else {
                         continue;
                     };
@@ -1055,21 +1154,7 @@ fn forge(args: ForgeArgs) -> Result<()> {
     Ok(())
 }
 
-/// What a point of a stat is worth to a leek of `profile` when choosing alterations (a rough
-/// capital equivalent; damage stats of other profiles count little).
+/// What a point of a stat is worth to a leek of `profile` when choosing alterations.
 fn alteration_value(s: leekwars_data::Stat, profile: plan::Profile) -> f64 {
-    use leekwars_data::Stat::*;
-    let damage = profile.stats();
-    match s {
-        Strength | Magic | Science if damage.contains(&s) => 1.0,
-        Strength | Magic | Science => 0.05,
-        Life => 0.33,
-        Resistance => 0.8,
-        Wisdom | Agility => 0.5,
-        Frequency => 0.5,
-        Tp => 100.0,
-        Mp => 120.0,
-        Cores => 10.0,
-        Ram => 5.0,
-    }
+    lab_loadout::alter::stat_value(s, profile)
 }
