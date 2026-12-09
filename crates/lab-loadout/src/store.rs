@@ -18,6 +18,8 @@ pub enum RunKind {
     Search,
     /// A counter-pick matrix.
     Counter,
+    /// A pool test of a planned change (`lab plan test`; migration 5).
+    Validate,
 }
 
 impl RunKind {
@@ -26,6 +28,7 @@ impl RunKind {
         match self {
             RunKind::Search => "search",
             RunKind::Counter => "counter",
+            RunKind::Validate => "validate",
         }
     }
 }

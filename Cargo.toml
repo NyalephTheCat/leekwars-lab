@@ -13,8 +13,10 @@ authors = ["NyalephTheCat"]
 [workspace.dependencies]
 lab-ledger = { path = "crates/lab-ledger", version = "0.1.0" }
 lab-arena = { path = "crates/lab-arena", version = "0.1.0" }
+lab-jobs = { path = "crates/lab-jobs", version = "0.1.0" }
 lab-loadout = { path = "crates/lab-loadout", version = "0.1.0" }
 lab-tune = { path = "crates/lab-tune", version = "0.1.0" }
+lab-search = { path = "crates/lab-search", version = "0.1.0" }
 
 # leekwars-core: git tag until published on crates.io (local checkouts via the umbrella [patch]).
 leekwars-data = { git = "https://github.com/NyalephTheCat/leekwars-core", tag = "v0.1.1", version = "0.1.1" }
@@ -22,10 +24,11 @@ leekwars-fightlog = { git = "https://github.com/NyalephTheCat/leekwars-core", ta
 
 # leekwars-generator: git tag until published on crates.io (B-002); local checkout via the
 # umbrella [patch].
-leekwars-engine = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
-leekwars-ls = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
-leekwars-scenario = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
-leekwars-batch = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
+leekwars-engine = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.0", version = "0.1.0" }
+leekwars-ls = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.0", version = "0.1.0" }
+leekwars-scenario = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.0", version = "0.1.0" }
+leekwars-batch = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.0", version = "0.1.0" }
+leekwars-controller = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.0", version = "0.1.0" }
 
 # leekscript-rs: git tag until published on crates.io (local checkout via the umbrella [patch]).
 leekscript-syntax = { git = "https://github.com/NyalephTheCat/leekscript-rs", tag = "v0.5.0", version = "0.1.0" }

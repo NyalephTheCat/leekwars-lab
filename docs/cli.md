@@ -39,7 +39,9 @@ Options shared by `match`, `scorecard` and `matrix`:
 | `--plugin` | run AIs from native plugins compiled ahead of time (cached in `~/.cache/leekwars/lab/plugins/<engine>`) — the fastest |
 | `--threads N` | worker threads (default: all CPUs) |
 | `--data PATH` | game data: snapshot directory, directory of snapshots (latest) or `get-all` JSON (default `$LEEKWARS_DATA`, else `$LEEKWARS_PRIVATE/data/game`) |
-| `--round N` | pairs per round (default 4 per thread, at least 16); does not change results |
+| `--round N` | pairs per round (default 4 per thread, at least 16; 128 with `--distributed`); does not change results |
+| `--distributed` | play the fights on `lab worker` processes of any machine reaching the ledger (same engine build) instead of local threads; same results ([Distributed jobs](jobs.md)) |
+| `--job-pairs N` | pairs per job with `--distributed` (default 4) |
 
 All modes give identical fights. Ctrl-C cancels: fights in progress finish, complete pairs are
 stored, the match is marked cancelled.
@@ -52,6 +54,12 @@ lab match <A> <B> --suite S [--max-fights 20000] [--elo0 0 --elo1 20 | --p0 0.5 
 Plays pairs until the sequential test decides (see [Statistics](statistics.md)); prints the
 verdict, W/D/L, the pentanomial counts, the Elo difference with its interval, the LLRs,
 operations per turn, errors and throughput.
+
+An AI reference of `match` may also be a native AI, `native:<spec>` (`native:beam:width=8`,
+`native:mcts:iters=2000`; see [Native search AIs](search.md)): it is recorded as a
+pseudo-bundle named `native-<spec>` (usable by name in `scorecard` and `matrix` afterwards, as
+long as the build is the same) and plays locally (not with `--distributed`). Its "operations
+per turn" are microseconds per turn.
 
 ```sh
 lab scorecard <A> --vs <B> [<C>…] --suite S1 [S2…] [--pairs 50] [--from-ledger [--allow-mixed]]
@@ -97,6 +105,23 @@ Loadout files, rules, the search and the counter-pick: [Loadouts](loadout.md). `
 `show`, `import` and `random` need only game data (`--data`); `search` and `counter` take the
 fight options above and store their runs in the ledger.
 
+## Planning
+
+```sh
+lab plan acquire --inventory INV [--market LISTING] ITEM…
+lab plan check ACCOUNT.toml [--market LISTING] [--habs-per-crystal N] [--no-craft] [--no-buy]
+lab plan profile ACCOUNT.toml --leek NAME --profile strength|magic|science|hybrid [--restat]
+                 [--keep-items] [--unspent-to STAT] [--out FILE]
+lab plan alter ACCOUNT.toml --out-dir DIR [--leek NAME…]
+lab plan improve ACCOUNT.toml --leek NAME --ai A [--opponent-ai B] --pool SUITE [--restat] [--out FILE]
+lab plan test --ai A [--opponent-ai B] --pool SUITE --base NOW --candidate NEW [--elo0 0 --elo1 20]
+```
+
+What an account owns and can get (stock, crafts, purchases, singletons, restat potions), the
+feasibility of a proposal for all its leeks, damage-profile builds, a constrained local search,
+and the sequential pool test of a candidate against the worn loadout (stored as a `validate`
+run): [Planning under an account's means](plan.md).
+
 ## Tuning
 
 ```sh
@@ -116,3 +141,17 @@ SPSA (default: θ⁺ against θ⁻) or CEM (against the original, or `--vs`) wit
 fights, stores every iteration, then confirms the tuned AI against the original on held-out
 pairs. Ctrl-C stops between fights; `resume` continues. `export` writes the tuned AI's files
 into a new folder. Annotations, algorithms and the statistics: [Tuning](tuning.md).
+
+## Distributed jobs
+
+```sh
+lab worker [--threads N] [--once] [--max-jobs N] [--name NAME] [--lease 60] [--pairs-per-thread 2]
+lab jobs list [--state S]… [--match M] [--limit 30]
+lab jobs status [--all]
+lab jobs cancel|retry|purge <ID…> | --match M | --all      (purge: [--workers])
+```
+
+`lab worker` plays queued jobs of its own engine version until Ctrl-C (which completes or
+gives back what it holds). `match`, `scorecard`, `matrix` and `tune` queue their fights as jobs
+with `--distributed`; loadout commands do not run distributed yet. Protocol, remote workers and
+failure modes: [Distributed jobs](jobs.md).

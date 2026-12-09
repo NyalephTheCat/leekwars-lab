@@ -1,0 +1,27 @@
+[package]
+name = "lab-search"
+description = "Native Leek Wars AIs over the fight engine's step API: a greedy baseline, beam search over a turn's actions, Monte-Carlo search across turns (unofficial)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["leekwars", "search", "mcts"]
+categories = ["games", "algorithms"]
+
+[dependencies]
+leekwars-controller.workspace = true
+leekwars-data.workspace = true
+leekwars-engine.workspace = true
+smallvec = "1"
+thiserror.workspace = true
+
+[dev-dependencies]
+leekwars-fightlog.workspace = true
+
+[build-dependencies]
+sha2.workspace = true
+
+[lints]
+workspace = true

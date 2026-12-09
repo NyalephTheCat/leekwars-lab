@@ -118,6 +118,7 @@ pub struct Evaluator<'a> {
     batch: Batch,
     catalog: &'a Catalog,
     ai: LoadedAi,
+    opponent: Option<LoadedAi>,
     mode: AiMode,
     settings: Suite,
     cancel: Cancel,
@@ -129,6 +130,7 @@ impl std::fmt::Debug for Evaluator<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Evaluator")
             .field("ai", &self.ai.label())
+            .field("opponent", &self.opponent.as_ref().map(LoadedAi::label))
             .field("threads", &self.batch.threads())
             .field("fights", &self.fights)
             .finish_non_exhaustive()
@@ -147,14 +149,31 @@ impl<'a> Evaluator<'a> {
         settings: &Suite,
         cancel: Cancel,
     ) -> Result<Self, Error> {
+        Self::with_opponent(catalog, ai, None, mode, threads, settings, cancel)
+    }
+
+    /// An evaluator where the scored build (`a` of each [`Pair`]) is driven by `ai` and its
+    /// opponent by `opponent` (`None`: `ai` too) — e.g. our leek's AI against the AI real
+    /// opponents are modelled with.
+    pub fn with_opponent(
+        catalog: &'a Catalog,
+        ai: LoadedAi,
+        opponent: Option<LoadedAi>,
+        mode: &Mode,
+        threads: usize,
+        settings: &Suite,
+        cancel: Cancel,
+    ) -> Result<Self, Error> {
         let batch = Batch::new(threads).map_err(|e| Error::Run(e.to_string()))?;
         let mode = match mode {
             Mode::Interpreter => AiMode::Interpreter,
             Mode::Jit => AiMode::Jit,
             Mode::Plugin { cache } => {
                 let dir: PathBuf = cache.join(lab_arena::engine_version().key());
+                let mut sources = vec![ai.source.clone()];
+                sources.extend(opponent.iter().map(|o| o.source.clone()));
                 let plugins = batch
-                    .compile_plugins(std::slice::from_ref(&ai.source), &dir)
+                    .compile_plugins(&sources, &dir)
                     .map_err(|e| Error::Run(format!("{}: {}", e.entry, e.message)))?;
                 AiMode::Plugins(plugins)
             }
@@ -171,6 +190,7 @@ impl<'a> Evaluator<'a> {
             batch,
             catalog,
             ai,
+            opponent,
             mode,
             settings,
             cancel,
@@ -216,6 +236,7 @@ impl<'a> Evaluator<'a> {
             ..self.settings.clone()
         };
         let ai = &self.ai.ai;
+        let opp = self.opponent.as_ref().map_or(ai, |o| &o.ai);
         let scenarios: Vec<_> = pairs
             .iter()
             .enumerate()
@@ -228,7 +249,7 @@ impl<'a> Evaluator<'a> {
                             seed: p.seed,
                             builds: [vec![p.a], vec![p.b]],
                         },
-                        [ai, ai],
+                        [ai, opp],
                     ),
                     suite.scenario(
                         &PairSpec {
@@ -236,7 +257,7 @@ impl<'a> Evaluator<'a> {
                             seed: p.seed,
                             builds: [vec![p.b], vec![p.a]],
                         },
-                        [ai, ai],
+                        [opp, ai],
                     ),
                 ]
             })

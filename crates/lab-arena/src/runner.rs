@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::data::GameData;
+use crate::remote::{PairsRequest, RemotePairs};
 use crate::stats::{Estimate, Pentanomial, SequentialTest, TestParams, Verdict};
 use crate::suite::{PairSpec, Suite};
 
@@ -168,6 +169,7 @@ pub struct Arena<'a> {
     plugins: AiPlugins,
     cancel: Cancel,
     progress: Option<Box<dyn Fn(Progress) + Sync + Send + 'a>>,
+    remote: Option<Box<dyn RemotePairs + 'a>>,
 }
 
 impl std::fmt::Debug for Arena<'_> {
@@ -257,7 +259,19 @@ impl<'a> Arena<'a> {
             plugins: AiPlugins::new(),
             cancel,
             progress: None,
+            remote: None,
         })
+    }
+
+    /// Plays pairs through `remote` (distributed workers) instead of this arena's threads.
+    /// Matches stay decided here, in pair order: results are the same.
+    pub fn set_remote(&mut self, remote: impl RemotePairs + 'a) {
+        self.remote = Some(Box::new(remote));
+    }
+
+    /// Whether pairs are played through a remote.
+    pub fn is_remote(&self) -> bool {
+        self.remote.is_some()
     }
 
     /// Called from the workers after each fight.
@@ -286,9 +300,16 @@ impl<'a> Arena<'a> {
     }
 
     /// Loads an AI from the ledger and checks that it compiles.
+    /// `native:<spec>` names a native AI (`lab-search`), recorded as a pseudo-bundle.
     pub fn load_ai(&mut self, reference: &str) -> Result<LoadedAi, Error> {
+        if let Some(spec) = reference.strip_prefix(crate::native::PREFIX) {
+            return crate::native::load_reference(self.ledger, &self.engine, spec);
+        }
         let record = self.ledger.ai(reference)?;
         let bundle = self.ledger.ai_bundle(record.id)?;
+        if crate::native::is_native(&record) {
+            return crate::native::load_record(record, bundle, &self.engine);
+        }
         let ai = leekwars_scenario::Ai {
             entry: Some(bundle.entry.clone()),
             files: bundle.files,
@@ -327,8 +348,12 @@ impl<'a> Arena<'a> {
         let Mode::Plugin { cache } = &self.mode else {
             return Ok(());
         };
+        if self.remote.is_some() {
+            // Workers compile their own plugins.
+            return Ok(());
+        }
         let mut missing: Vec<AiSource> = Vec::new();
-        for a in ais {
+        for a in ais.iter().filter(|a| crate::native::spec_of(a).is_none()) {
             if self.plugins.get(&a.source).is_none() && !missing.contains(&a.source) {
                 missing.push(a.source.clone());
             }
@@ -382,9 +407,25 @@ impl<'a> Arena<'a> {
             progress: self.progress.as_deref().map(|f| f as _),
             cancel: Some(&self.cancel),
         };
-        let outcomes = self
-            .batch
-            .run(&scenarios, &self.data.catalog, mode, &control);
+        let natives = [crate::native::spec_of(a), crate::native::spec_of(b)];
+        let outcomes = if natives.iter().any(Option::is_some) {
+            let [na, nb] = natives;
+            let sides: Vec<_> = specs
+                .iter()
+                .flat_map(|_| [[na.clone(), nb.clone()], [nb.clone(), na.clone()]])
+                .collect();
+            crate::native::play(
+                &self.batch,
+                &scenarios,
+                &sides,
+                &self.data.catalog,
+                mode,
+                &control,
+            )
+        } else {
+            self.batch
+                .run(&scenarios, &self.data.catalog, mode, &control)
+        };
         let mut out = Vec::with_capacity(specs.len());
         for (p, pair) in specs.iter().zip(outcomes.chunks(2)) {
             let mut rows = Vec::with_capacity(2);
@@ -437,6 +478,13 @@ impl<'a> Arena<'a> {
                 options.max_pairs
             )));
         }
+        if self.remote.is_some()
+            && (crate::native::spec_of(a).is_some() || crate::native::spec_of(b).is_some())
+        {
+            return Err(Error::Ai(
+                "native AIs play on the coordinator only (no distributed workers)".into(),
+            ));
+        }
         let mode = self.ai_mode([a, b])?;
         let kind = if options.test.is_some() {
             MatchKind::Sprt
@@ -451,13 +499,18 @@ impl<'a> Arena<'a> {
             data_version_id: self.data_version_id,
             engine_version_id: self.engine_version_id,
             ai_mode: self.mode.name().to_owned(),
-            threads: i32::try_from(self.batch.threads()).unwrap_or(i32::MAX),
+            threads: i32::try_from(self.threads_recorded()).unwrap_or(i32::MAX),
             params: {
                 let mut params = serde_json::to_value(options).unwrap_or_default();
                 if first_pair > 0
                     && let Some(map) = params.as_object_mut()
                 {
                     map.insert("first_pair".into(), first_pair.into());
+                }
+                if self.remote.is_some()
+                    && let Some(map) = params.as_object_mut()
+                {
+                    map.insert("distributed".into(), true.into());
                 }
                 params
             },
@@ -476,12 +529,35 @@ impl<'a> Arena<'a> {
             if count == 0 {
                 break MatchStatus::Undecided;
             }
-            let pairs = match self.play_pairs(a, b, suite, first_pair + next, count, &mode) {
+            let played = match &mut self.remote {
+                Some(remote) => remote.play_pairs(
+                    &mut *self.ledger,
+                    &PairsRequest {
+                        match_id,
+                        a,
+                        b,
+                        suite_id: suite_ref.id,
+                        suite,
+                        start: first_pair + next,
+                        count,
+                        end: first_pair + options.max_pairs,
+                        mode: &self.mode,
+                        data_version_id: self.data_version_id,
+                        engine_version_id: self.engine_version_id,
+                        cancel: &self.cancel,
+                    },
+                ),
+                None => self.play_pairs(a, b, suite, first_pair + next, count, &mode),
+            };
+            let pairs = match played {
                 Ok(p) => p,
                 Err(e) => {
                     let summary = serde_json::json!({ "error": e.to_string() });
                     self.ledger
                         .finish_match(match_id, MatchStatus::Failed, None, &summary)?;
+                    if let Some(remote) = &mut self.remote {
+                        remote.finish_match(&mut *self.ledger, match_id)?;
+                    }
                     return Err(e);
                 }
             };
@@ -534,7 +610,10 @@ impl<'a> Arena<'a> {
             kind,
             status,
             verdict,
-            verdict_text: verdict.map(|v| v.describe(&a.label(), &b.label())),
+            verdict_text: verdict.map(|v| match &options.test {
+                Some(t) => v.describe_for(&a.label(), &b.label(), &t.sprt),
+                None => v.describe(&a.label(), &b.label()),
+            }),
             test: options.test,
             pairs,
             fights,
@@ -552,20 +631,33 @@ impl<'a> Arena<'a> {
             b_errors: tally.errors[1],
             elapsed_s: elapsed,
             fights_per_s: fights as f64 / elapsed.max(1e-9),
-            threads: self.batch.threads(),
+            threads: self.threads_recorded(),
             ai_mode: self.mode.name().to_owned(),
             data_version: self.data.version.key(),
             engine_version: self.engine.key(),
         };
         let summary = serde_json::to_value(&report).unwrap_or_default();
+        if let Some(remote) = &mut self.remote {
+            remote.finish_match(&mut *self.ledger, match_id)?;
+        }
         self.ledger
             .finish_match(match_id, status, report.verdict_text.as_deref(), &summary)?;
         Ok(report)
     }
+
+    /// Threads recorded with a match: this arena's, 0 when pairs are played by workers.
+    fn threads_recorded(&self) -> usize {
+        if self.remote.is_some() {
+            0
+        } else {
+            self.batch.threads()
+        }
+    }
 }
 
-/// The ledger row of a fight of pair `p`.
-fn fight_row(
+/// The ledger row of a fight of pair `p` of a match of `a` against `b` (`swapped`: B on side
+/// 1), from its summary. Workers playing a match's pairs elsewhere build rows with it too.
+pub fn fight_row(
     p: &PairSpec,
     swapped: bool,
     suite: &Suite,

@@ -1,0 +1,793 @@
+//! `lab plan …`: changes to an account's leeks under its means (`lab-loadout` `avail` and
+//! `plan`; `docs/plan.md`): what items cost, whether an account's proposal is feasible, a
+//! constrained local search per leek, and the pool test of a candidate against the worn
+//! loadout (stored in the ledger as a `validate` run).
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use clap::{Args, Subcommand};
+use lab_arena::Suite;
+use lab_arena::stats::{Sprt, TestParams};
+use lab_ledger::Ledger;
+use lab_loadout::avail::{self, AccountCheck, Inventory, LeekChange, Prices};
+use lab_loadout::eval::{Evaluator, load_ai};
+use lab_loadout::plan::{self, Freedom, ImproveParams, PoolTestParams};
+use lab_loadout::search::near_level;
+use lab_loadout::store::{self, NewRun, RunKind, ScoreRow};
+use lab_loadout::{Items, Loadout, Policy, validate};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::RunArgs;
+
+#[derive(Subcommand)]
+pub enum PlanAction {
+    /// What one copy of each item costs an account (owned, crafted or bought).
+    Acquire {
+        /// The account's inventory JSON (`{"habs", "crystals", "items": {"<id>": n}}`).
+        #[arg(long)]
+        inventory: PathBuf,
+        /// Item ids or names.
+        items: Vec<String>,
+        #[command(flatten)]
+        prices: PriceArgs,
+        #[command(flatten)]
+        data: DataArg,
+    },
+    /// Whether an account's proposal (every leek's loadout now and proposed) is allowed and
+    /// affordable: rules per leek, copies across leeks, singletons, crafts, purchases and
+    /// restat potions from one budget.
+    Check {
+        /// The account file (TOML: `inventory`, `[[leeks]]` with `name`, `current`,
+        /// `target`).
+        account: PathBuf,
+        #[command(flatten)]
+        prices: PriceArgs,
+        #[command(flatten)]
+        data: DataArg,
+    },
+    /// A damage-profile build for one leek of an account (strength, magic, science, hybrid):
+    /// damage capital to the profile, damage weapons and chips re-picked among what the
+    /// account has or can get; prints it and the account's cost.
+    Profile {
+        /// The account file.
+        account: PathBuf,
+        /// The leek (its `name` in the account file).
+        #[arg(long)]
+        leek: String,
+        /// strength, magic, science or hybrid.
+        #[arg(long)]
+        profile: String,
+        /// Move the damage capital (a restat); otherwise only the unspent capital.
+        #[arg(long)]
+        restat: bool,
+        /// Keep the items.
+        #[arg(long)]
+        keep_items: bool,
+        /// Spend the unspent capital on this characteristic first (`tp`, `mp`, `life`…).
+        #[arg(long)]
+        unspent_to: Option<String>,
+        /// Write the build here (TOML).
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[command(flatten)]
+        prices: PriceArgs,
+        #[command(flatten)]
+        data: DataArg,
+    },
+    /// Alterations for every leek of an account: the account's alteration items spent on the
+    /// components of each leek's target (in file order, one shared stock), every attempt
+    /// assumed to succeed; writes each altered loadout and prints what goes where.
+    Alter {
+        /// The account file.
+        account: PathBuf,
+        /// Only these leeks (default: all).
+        #[arg(long)]
+        leek: Vec<String>,
+        /// Write `<leek>.toml` files here.
+        #[arg(long)]
+        out_dir: PathBuf,
+        #[command(flatten)]
+        data: DataArg,
+    },
+    /// Constrained local search for one leek of an account: unspent capital, items the
+    /// account has or can get, and capital moves with `--restat`.
+    Improve(Box<ImproveArgs>),
+    /// Sequential pool test of a candidate loadout against the worn one (stored as a
+    /// `validate` run).
+    Test(Box<TestArgs>),
+}
+
+#[derive(Args, Clone)]
+pub struct DataArg {
+    /// Game data: a snapshot directory, a directory of snapshots or a get-all JSON file
+    /// (default: $LEEKWARS_DATA, else $LEEKWARS_PRIVATE/data/game).
+    #[arg(long, env = "LEEKWARS_DATA")]
+    data: Option<PathBuf>,
+}
+
+#[derive(Args, Clone)]
+pub struct PriceArgs {
+    /// Habs one crystal is worth when choosing how to pay.
+    #[arg(long, default_value_t = 50_000)]
+    habs_per_crystal: u64,
+    /// Never craft.
+    #[arg(long)]
+    no_craft: bool,
+    /// Never buy.
+    #[arg(long)]
+    no_buy: bool,
+    /// The market's listing (a `market/get-item-templates` response); default: the game
+    /// data's `market` and `buyable` flags.
+    #[arg(long)]
+    market: Option<PathBuf>,
+}
+
+impl PriceArgs {
+    fn prices(&self) -> Result<Prices> {
+        Ok(Prices {
+            habs_per_crystal: self.habs_per_crystal,
+            craft: !self.no_craft,
+            buy: !self.no_buy,
+            listing: match &self.market {
+                Some(p) => Some(Prices::read_listing(p)?),
+                None => None,
+            },
+        })
+    }
+}
+
+#[derive(Args)]
+pub struct ImproveArgs {
+    /// The account file.
+    account: PathBuf,
+    /// The leek to improve (its `name` in the account file).
+    #[arg(long)]
+    leek: String,
+    /// The AI driving both sides.
+    #[arg(long)]
+    ai: String,
+    /// The opponent pool (a suite).
+    #[arg(long)]
+    pool: String,
+    /// The AI driving the opponents (default: `--ai`).
+    #[arg(long)]
+    opponent_ai: Option<String>,
+    /// Opponents within this many levels.
+    #[arg(long, default_value_t = 10)]
+    level_gap: i32,
+    /// Allow moving capital (a restat potion).
+    #[arg(long)]
+    restat: bool,
+    /// Keep the items (capital only).
+    #[arg(long)]
+    no_items: bool,
+    /// Rounds.
+    #[arg(long, default_value_t = 12)]
+    rounds: u32,
+    /// Neighbours per round.
+    #[arg(long, default_value_t = 10)]
+    neighbours: usize,
+    /// Opponents per round.
+    #[arg(long, default_value_t = 12)]
+    opponents: usize,
+    /// Seeds per opponent per round.
+    #[arg(long, default_value_t = 1)]
+    seeds: usize,
+    /// Stop after this many fights (0: no limit).
+    #[arg(long, default_value_t = 0)]
+    budget: u64,
+    /// Run seed.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// Write the best loadout here (TOML).
+    #[arg(long)]
+    out: Option<PathBuf>,
+    #[command(flatten)]
+    prices: PriceArgs,
+    #[command(flatten)]
+    run: RunArgs,
+}
+
+#[derive(Args)]
+pub struct TestArgs {
+    /// The AI driving both sides.
+    #[arg(long)]
+    ai: String,
+    /// The opponent pool (a suite).
+    #[arg(long)]
+    pool: String,
+    /// The loadout worn now.
+    #[arg(long)]
+    base: PathBuf,
+    /// The candidate.
+    #[arg(long)]
+    candidate: PathBuf,
+    /// The AI driving the opponents (default: `--ai`).
+    #[arg(long)]
+    opponent_ai: Option<String>,
+    /// Opponents within this many levels.
+    #[arg(long, default_value_t = 10)]
+    level_gap: i32,
+    /// Pool Elo gain under H0.
+    #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+    elo0: f64,
+    /// Pool Elo gain under H1.
+    #[arg(long, default_value_t = 20.0, allow_hyphen_values = true)]
+    elo1: f64,
+    /// Type I error.
+    #[arg(long, default_value_t = 0.05)]
+    alpha: f64,
+    /// Type II error.
+    #[arg(long, default_value_t = 0.05)]
+    beta: f64,
+    /// Only test whether the candidate is better.
+    #[arg(long)]
+    one_sided: bool,
+    /// At most this many observations (two per drawn opponent).
+    #[arg(long, default_value_t = 2000)]
+    max_pairs: u32,
+    /// Seed of the draws.
+    #[arg(long, default_value_t = 11)]
+    seed: u64,
+    /// A label stored with the run.
+    #[arg(long, default_value = "")]
+    label: String,
+    #[command(flatten)]
+    run: RunArgs,
+}
+
+/// An account file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AccountFile {
+    inventory: PathBuf,
+    #[serde(default)]
+    leeks: Vec<LeekEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LeekEntry {
+    name: String,
+    current: PathBuf,
+    #[serde(default)]
+    target: Option<PathBuf>,
+}
+
+struct Account {
+    inventory: Inventory,
+    leeks: Vec<LeekChange>,
+}
+
+fn data_path(path: Option<&Path>) -> Result<PathBuf> {
+    Ok(match path {
+        Some(p) => p.to_path_buf(),
+        None => match std::env::var_os("LEEKWARS_PRIVATE") {
+            Some(p) => PathBuf::from(p).join("data/game"),
+            None => bail!("no game data: pass --data or set LEEKWARS_DATA or LEEKWARS_PRIVATE"),
+        },
+    })
+}
+
+fn read_account(path: &Path, items: &Items) -> Result<Account> {
+    let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
+    let file: AccountFile = toml::from_str(&text).with_context(|| path.display().to_string())?;
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let at = |p: &Path| {
+        if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            dir.join(p)
+        }
+    };
+    let inventory = Inventory::read(&at(&file.inventory))?;
+    let mut leeks = Vec::new();
+    for e in &file.leeks {
+        let current = Loadout::read(&at(&e.current), items)?;
+        let target = match &e.target {
+            Some(t) => Loadout::read(&at(t), items)?,
+            None => current.clone(),
+        };
+        leeks.push(LeekChange {
+            name: e.name.clone(),
+            current,
+            target,
+        });
+    }
+    Ok(Account { inventory, leeks })
+}
+
+/// Runs a `lab plan` command; connects to the ledger only for fights.
+pub fn plan(action: PlanAction, db: Option<&str>, json: bool) -> Result<()> {
+    match action {
+        PlanAction::Acquire {
+            inventory,
+            items: wanted,
+            prices,
+            data,
+        } => {
+            let items = Items::load(&data_path(data.data.as_deref())?)?;
+            let inv = Inventory::read(&inventory)?;
+            let prices = prices.prices()?;
+            let mut out = Vec::new();
+            for w in &wanted {
+                let id = match w.parse::<i32>() {
+                    Ok(id) => id,
+                    Err(_) => items
+                        .data()
+                        .items
+                        .iter()
+                        .find(|i| i.name == *w || i.name.ends_with(&format!("_{w}")))
+                        .map(|i| i32::from(i.id.raw()))
+                        .with_context(|| format!("no item named `{w}`"))?,
+                };
+                let mut b = avail::Budget::new(&inv);
+                let r = b.acquire(&items, id, &prices);
+                out.push(json!({
+                    "item": id,
+                    "result": r.as_ref().map(|s| json!(s)).unwrap_or_else(|e| json!({"error": e})),
+                    "habs": b.habs_spent(&inv),
+                    "crystals": b.crystals_spent(&inv),
+                    "steps": avail::summarise(&b.steps),
+                }));
+            }
+            if json {
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            } else {
+                for o in &out {
+                    println!(
+                        "{}: {} · {} habs, {} crystals",
+                        o["item"], o["result"], o["habs"], o["crystals"]
+                    );
+                    for s in o["steps"].as_array().into_iter().flatten() {
+                        println!("    {s}");
+                    }
+                }
+            }
+            Ok(())
+        }
+        PlanAction::Check {
+            account,
+            prices,
+            data,
+        } => {
+            let items = Items::load(&data_path(data.data.as_deref())?)?;
+            let acc = read_account(&account, &items)?;
+            let check = avail::check_account(&items, &acc.inventory, &acc.leeks, &prices.prices()?);
+            print_check(&check, &items, json)
+        }
+        PlanAction::Profile {
+            account,
+            leek,
+            profile,
+            restat,
+            keep_items,
+            unspent_to,
+            out,
+            prices,
+            data,
+        } => {
+            let unspent_to = match unspent_to {
+                Some(n) => Some(
+                    leekwars_data::Stat::ALL
+                        .into_iter()
+                        .find(|s| s.api_name() == n)
+                        .with_context(|| format!("unknown characteristic `{n}`"))?,
+                ),
+                None => None,
+            };
+            let items = Items::load(&data_path(data.data.as_deref())?)?;
+            let acc = read_account(&account, &items)?;
+            let prices = prices.prices()?;
+            let me = acc
+                .leeks
+                .iter()
+                .position(|l| l.name == leek)
+                .with_context(|| format!("no leek `{leek}` in the account file"))?;
+            let current = acc.leeks[me].current.clone();
+            let others: Vec<&Loadout> = acc
+                .leeks
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| i != me)
+                .map(|(_, l)| &l.target)
+                .collect();
+            let freedom =
+                Freedom::of_account(&items, &acc.inventory, &current, &others, &prices, restat);
+            let profile: plan::Profile = profile.parse().map_err(anyhow::Error::msg)?;
+            let mut build = plan::profile_build(
+                &current,
+                &items,
+                &freedom,
+                profile,
+                plan::ProfileOptions {
+                    restat,
+                    items: !keep_items,
+                    unspent_to,
+                },
+            );
+            build.name = format!("{leek}-{profile:?}").to_lowercase();
+            let mut leeks = acc.leeks.clone();
+            leeks[me].target = build.clone();
+            let check = avail::check_account(&items, &acc.inventory, &leeks, &prices);
+            if let Some(out) = &out {
+                std::fs::write(out, build.to_toml()).with_context(|| out.display().to_string())?;
+            }
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({"build": build, "check": check}))?
+                );
+            } else {
+                println!("{}", build.to_toml());
+                print_check(&check, &items, false)?;
+            }
+            Ok(())
+        }
+        PlanAction::Alter {
+            account,
+            leek,
+            out_dir,
+            data,
+        } => {
+            let items = Items::load(&data_path(data.data.as_deref())?)?;
+            let acc = read_account(&account, &items)?;
+            let rules = lab_loadout::alter::Rules::of(&items).context("no alteration rules")?;
+            std::fs::create_dir_all(&out_dir)?;
+            let mut out = Vec::new();
+            let chosen: Vec<&LeekChange> = acc
+                .leeks
+                .iter()
+                .filter(|l| leek.is_empty() || leek.contains(&l.name))
+                .collect();
+            // Each leek gets an even share of every alteration item (the first ones the
+            // remainder): one stock, never spent twice.
+            let n = u32::try_from(chosen.len().max(1)).unwrap_or(1);
+            for (i, l) in chosen.iter().enumerate() {
+                let i = u32::try_from(i).unwrap_or(0);
+                let mut owned: std::collections::BTreeMap<i32, u32> = acc
+                    .inventory
+                    .items
+                    .iter()
+                    .map(|(&k, &q)| (k, q / n + u32::from(i < q % n)))
+                    .collect();
+                let profile = plan::Profile::of(&l.target, &items);
+                let value = |s: leekwars_data::Stat| alteration_value(s, profile);
+                let p = lab_loadout::alter::plan_alterations(
+                    &l.target, &items, &rules, &mut owned, value,
+                );
+                let mut lo = p.loadout.clone();
+                lo.name = format!("{}-altered", l.name);
+                std::fs::write(out_dir.join(format!("{}.toml", l.name)), lo.to_toml())?;
+                out.push(
+                    json!({"leek": l.name, "profile": profile, "applications": p.applications,
+                    "attempts": p.attempts, "habs": p.habs}),
+                );
+            }
+            println!("{}", serde_json::to_string_pretty(&out)?);
+            Ok(())
+        }
+        PlanAction::Improve(args) => improve(*args, &mut super::connect(db)?, json),
+        PlanAction::Test(args) => test(*args, &mut super::connect(db)?, json),
+    }
+}
+
+fn print_check(check: &AccountCheck, items: &Items, json: bool) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(check)?);
+        return Ok(());
+    }
+    println!(
+        "{} · {} habs, {} crystals · restats: {}",
+        if check.feasible {
+            "feasible"
+        } else {
+            "NOT feasible"
+        },
+        check.habs,
+        check.crystals,
+        if check.restats.is_empty() {
+            "none".into()
+        } else {
+            check.restats.join(", ")
+        }
+    );
+    for p in &check.problems {
+        println!("  problem: {p}");
+    }
+    for (id, n) in &check.shortfall {
+        println!(
+            "  missing {n} × {}",
+            items.name(avail::kind_of(items, *id), *id)
+        );
+    }
+    for s in avail::summarise(&check.steps) {
+        println!("  {}", serde_json::to_string(&s)?);
+    }
+    Ok(())
+}
+
+struct Fights {
+    data: lab_arena::GameData,
+    items: Items,
+}
+
+fn fights(run: &RunArgs) -> Result<Fights> {
+    if run.distributed {
+        bail!("plan commands do not run distributed; drop --distributed");
+    }
+    let path = data_path(run.data.as_deref())?;
+    Ok(Fights {
+        data: lab_arena::GameData::load(&path)?,
+        items: Items::load(&path)?,
+    })
+}
+
+fn pool(ledger: &mut Ledger, reference: &str, f: &Fights) -> Result<(i32, Suite)> {
+    let record = ledger.suite(reference)?;
+    let suite = Suite::from_json(&record.content)?;
+    if let Some(required) = &suite.data
+        && *required != f.data.version.master_version
+    {
+        bail!("suite `{}` needs game data {required}", suite.name);
+    }
+    Ok((record.id, suite))
+}
+
+fn evaluator<'a>(
+    f: &'a Fights,
+    ledger: &mut Ledger,
+    ai: &str,
+    opponent: Option<&str>,
+    suite: &Suite,
+    run: &RunArgs,
+) -> Result<Evaluator<'a>> {
+    let ai = load_ai(ledger, ai)?;
+    let opponent = match opponent {
+        Some(o) => Some(load_ai(ledger, o)?),
+        None => None,
+    };
+    let mut eval = Evaluator::with_opponent(
+        &f.data.catalog,
+        ai,
+        opponent,
+        &super::mode(run)?,
+        run.threads,
+        suite,
+        super::cancel_on_ctrl_c(),
+    )?;
+    if let Some(p) = super::progress_printer() {
+        eval.set_progress(p);
+    }
+    Ok(eval)
+}
+
+fn improve(args: ImproveArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
+    let f = fights(&args.run)?;
+    let acc = read_account(&args.account, &f.items)?;
+    let me = acc
+        .leeks
+        .iter()
+        .position(|l| l.name == args.leek)
+        .with_context(|| format!("no leek `{}` in the account file", args.leek))?;
+    let current = acc.leeks[me].current.clone();
+    let others: Vec<&Loadout> = acc
+        .leeks
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != me)
+        .map(|(_, l)| &l.target)
+        .collect();
+    let prices = args.prices.prices()?;
+    let mut freedom = Freedom::of_account(
+        &f.items,
+        &acc.inventory,
+        &current,
+        &others,
+        &prices,
+        args.restat,
+    );
+    freedom.items = !args.no_items;
+    let (_, suite) = pool(ledger, &args.pool, &f)?;
+    let opponents = near_level(&suite.builds, current.level, args.level_gap);
+    eprintln!(
+        "{}: level {}, {} opponents; {} weapons, {} chips, {} components available{}",
+        args.leek,
+        current.level,
+        opponents.len(),
+        freedom.weapons.len(),
+        freedom.chips.len(),
+        freedom.components.len(),
+        if args.restat { "; restat allowed" } else { "" }
+    );
+    let mut eval = evaluator(
+        &f,
+        ledger,
+        &args.ai,
+        args.opponent_ai.as_deref(),
+        &suite,
+        &args.run,
+    )?;
+    let params = ImproveParams {
+        rounds: args.rounds,
+        neighbours: args.neighbours,
+        opponents: args.opponents,
+        seeds: args.seeds,
+        budget: args.budget,
+        seed: args.seed,
+    };
+    let result = plan::improve(
+        &mut eval,
+        &f.items,
+        &current,
+        &opponents,
+        &freedom,
+        &params,
+        |r, _| {
+            eprintln!(
+                "\rround {:>2}: incumbent {:.3} best {:.3}{}{}",
+                r.round,
+                r.incumbent,
+                r.best,
+                r.rematch
+                    .map(|(a, b)| format!(" · re-match {a:.3} vs {b:.3}"))
+                    .unwrap_or_default(),
+                if r.accepted { " → accepted" } else { "" }
+            );
+        },
+    )?
+    .context("cancelled")?;
+    let mut best = result.best.clone();
+    best.name = format!("{}-plan", args.leek);
+    let mut leeks = acc.leeks.clone();
+    leeks[me].target = best.clone();
+    let check = avail::check_account(&f.items, &acc.inventory, &leeks, &prices);
+    if let Some(out) = &args.out {
+        std::fs::write(out, best.to_toml()).with_context(|| out.display().to_string())?;
+    }
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "best": best, "rounds": result.rounds, "fights": result.fights, "check": check,
+            }))?
+        );
+    } else {
+        println!("{} fights; best:\n{}", result.fights, best.to_toml());
+        print_check(&check, &f.items, false)?;
+    }
+    Ok(())
+}
+
+fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
+    let f = fights(&args.run)?;
+    let base = Loadout::read(&args.base, &f.items)?;
+    let cand = Loadout::read(&args.candidate, &f.items)?;
+    for (name, l) in [("base", &base), ("candidate", &cand)] {
+        let v = validate(l, &f.items, &Policy::default());
+        if !v.is_valid() {
+            let errors: Vec<String> = v.errors().map(ToString::to_string).collect();
+            bail!("{name} loadout invalid: {}", errors.join("; "));
+        }
+    }
+    if base.level != cand.level {
+        bail!("base and candidate levels differ");
+    }
+    let (suite_id, suite) = pool(ledger, &args.pool, &f)?;
+    let opponents = near_level(&suite.builds, base.level, args.level_gap);
+    let mut eval = evaluator(
+        &f,
+        ledger,
+        &args.ai,
+        args.opponent_ai.as_deref(),
+        &suite,
+        &args.run,
+    )?;
+    let params = PoolTestParams {
+        test: TestParams {
+            sprt: Sprt {
+                elo0: args.elo0,
+                elo1: args.elo1,
+                alpha: args.alpha,
+                beta: args.beta,
+            },
+            two_sided: !args.one_sided,
+        },
+        max_pairs: args.max_pairs,
+        round: 4 * eval.threads().max(4) as u32,
+        seed: args.seed,
+    };
+    let data_id = ledger.data_version_id(&f.data.version)?;
+    let engine_id = ledger.engine_version_id(&lab_arena::engine_version())?;
+    let run_id = store::create_run(
+        ledger,
+        &NewRun {
+            kind: RunKind::Validate,
+            ai_id: eval.ai().record.id,
+            suite_id,
+            level: base.level,
+            data_version_id: data_id,
+            engine_version_id: engine_id,
+            params: json!({
+                "label": args.label, "base": base, "candidate": cand,
+                "opponent_ai": args.opponent_ai,
+                "level_gap": args.level_gap, "opponents": opponents.len(), "test": params,
+            }),
+        },
+    )?;
+    let started = std::time::Instant::now();
+    let Some(r) = plan::pool_test(&mut eval, &f.items, &cand, &base, &opponents, &params)? else {
+        store::finish_run(ledger, run_id, "cancelled", &Value::Null)?;
+        bail!("cancelled");
+    };
+    let summary = json!({
+        "verdict": r.verdict, "gain": r.gain, "difference": r.difference,
+        "candidate": r.candidate, "base": r.base, "fights": eval.fights(),
+        "seconds": started.elapsed().as_secs_f64(),
+    });
+    store::save_generation(
+        ledger,
+        run_id,
+        &json!({}),
+        &[],
+        &[
+            ScoreRow {
+                generation: -1,
+                loadout: cand.clone(),
+                opponent: None,
+                score: r.candidate,
+            },
+            ScoreRow {
+                generation: -1,
+                loadout: base.clone(),
+                opponent: None,
+                score: r.base,
+            },
+        ],
+    )?;
+    store::finish_run(ledger, run_id, "done", &summary)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({"run": run_id, "summary": summary}))?
+        );
+    } else {
+        eprintln!();
+        println!(
+            "validate run #{run_id} · {} · {} observations · pool Elo gain {:+.1} [{:+.1}, {:+.1}] · \
+             candidate {:.3} vs base {:.3} against the pool · {} fights",
+            r.verdict
+                .map(|v| v.describe("candidate", "base"))
+                .unwrap_or_else(|| "undecided".into()),
+            r.gain.pairs,
+            r.gain.elo,
+            r.gain.elo_low,
+            r.gain.elo_high,
+            r.candidate.fitness(),
+            r.base.fitness(),
+            eval.fights()
+        );
+    }
+    Ok(())
+}
+
+/// What a point of a stat is worth to a leek of `profile` when choosing alterations (a rough
+/// capital equivalent; damage stats of other profiles count little).
+fn alteration_value(s: leekwars_data::Stat, profile: plan::Profile) -> f64 {
+    use leekwars_data::Stat::*;
+    let damage = profile.stats();
+    match s {
+        Strength | Magic | Science if damage.contains(&s) => 1.0,
+        Strength | Magic | Science => 0.05,
+        Life => 0.33,
+        Resistance => 0.8,
+        Wisdom | Agility => 0.5,
+        Frequency => 0.5,
+        Tp => 100.0,
+        Mp => 120.0,
+        Cores => 10.0,
+        Ram => 5.0,
+    }
+}

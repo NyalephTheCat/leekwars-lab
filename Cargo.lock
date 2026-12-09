@@ -771,6 +771,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "lab-arena",
+ "lab-jobs",
  "lab-ledger",
  "lab-loadout",
  "lab-tune",
@@ -787,6 +788,7 @@ name = "lab-arena"
 version = "0.1.0"
 dependencies = [
  "lab-ledger",
+ "lab-search",
  "leekwars-batch",
  "leekwars-data",
  "leekwars-engine",
@@ -799,6 +801,21 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "lab-jobs"
+version = "0.1.0"
+dependencies = [
+ "lab-arena",
+ "lab-ledger",
+ "leekwars-batch",
+ "leekwars-data",
+ "leekwars-ls",
+ "leekwars-scenario",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -830,6 +847,19 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "lab-search"
+version = "0.1.0"
+dependencies = [
+ "leekwars-controller",
+ "leekwars-data",
+ "leekwars-engine",
+ "leekwars-fightlog",
+ "sha2",
+ "smallvec",
+ "thiserror",
 ]
 
 [[package]]

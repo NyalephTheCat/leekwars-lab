@@ -12,6 +12,7 @@ categories = ["games", "science"]
 
 [dependencies]
 lab-ledger.workspace = true
+lab-search.workspace = true
 leekwars-batch.workspace = true
 leekwars-data = { workspace = true, features = ["fs"] }
 leekwars-engine.workspace = true

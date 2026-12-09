@@ -14,10 +14,17 @@
 //! - [`search`]: MAP-Elites over behaviour descriptors ([`descriptor`]), resumable, with a
 //!   sequential confirmation of the top builds against the starting build;
 //! - [`counter`]: counter-picking — which of my loadouts against which opponent archetype;
+//! - [`alter`]: component alterations (vitamins, alloys, boosters) and their planning;
+//! - [`avail`]: what an account can equip and at what cost (inventory, stock, crafting,
+//!   purchases, restat potions), checked for all its leeks at once;
+//! - [`plan`]: a leek's changes under its account's means: a constrained local search and the
+//!   paired test of a candidate against the worn loadout on a pool;
 //! - [`store`]: runs, archives and evaluations in the ledger.
 //!
 //! Design and reasons: `docs/loadout.md`.
 
+pub mod alter;
+pub mod avail;
 pub mod counter;
 pub mod descriptor;
 pub mod eval;
@@ -25,6 +32,7 @@ pub mod generate;
 pub mod import;
 pub mod items;
 pub mod loadout;
+pub mod plan;
 pub mod rules;
 pub mod search;
 pub mod store;

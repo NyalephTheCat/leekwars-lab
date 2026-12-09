@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 lab-arena.workspace = true
+lab-jobs.workspace = true
 lab-ledger.workspace = true
 lab-loadout.workspace = true
 lab-tune.workspace = true

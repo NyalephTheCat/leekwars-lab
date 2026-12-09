@@ -8,17 +8,23 @@
 //!   test decides) or fixed;
 //! - [`stats`]: Elo, the pentanomial GSPRT, Bradley–Terry ratings, confidence intervals;
 //! - [`report`]: scorecards per fight type and opponent, win-rate matrices;
-//! - [`data`]: game data snapshots and the engine version results are tagged with.
+//! - [`data`]: game data snapshots and the engine version results are tagged with;
+//! - [`native`]: native AIs (`lab-search`, `native:<spec>`) as ledger pseudo-bundles, and
+//!   their fights;
+//! - [`remote`]: the hook through which pairs are played by distributed workers (`lab-jobs`).
 //!
 //! The statistics and the reasons behind them: `docs/statistics.md`.
 
 pub mod data;
+pub mod native;
+pub mod remote;
 pub mod report;
 pub mod runner;
 pub mod stats;
 pub mod suite;
 
 pub use data::{GameData, engine_version};
+pub use remote::{PairsRequest, RemotePairs};
 pub use report::{Matrix, Scorecard, ScorecardRow, matrix, scorecard};
 pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode};
 pub use stats::{Estimate, Pentanomial, Sprt, TestParams, Verdict};

@@ -165,3 +165,70 @@ few thousand fights. The verdict is stored with the run.
 folder an AI was added from (`ai_names.source_path`). AI sources stay the user's to change; the
 export carries a hidden `.lab-tune.json` that bundling skips, so the exported folder re-adds as
 the same bundle.
+
+## B-020 — Workers play jobs, the coordinator decides · 2026-12-09
+
+Distributed workers write each job's fight rows into its job row; the coordinator reads them,
+feeds pairs to the sequential test in index order and stores the fights up to the deciding
+pair, through the same code as a local match (`RemotePairs` replaces only the local batch).
+Fights are deterministic given (bundle, suite pair, data, engine), so the stored fights, the
+verdict and every count are those of a local run whatever worker played what (B-008 across
+machines; tested with three worker processes). The next round is queued while the current one
+plays; pairs past the decision are cancelled or discarded, as the rest of a local round is.
+Rejected: workers inserting into `fights` directly (pairs past the decision would be stored, or
+deleted afterwards, and every match would have several writers).
+
+## B-021 — Leases are (worker, attempt); lost work is retried, failed fights are not · 2026-12-09
+
+Claims use `FOR UPDATE SKIP LOCKED` in one transaction (no two workers get a job); a lease
+lasts 60 s and a heartbeat thread with its own connection extends all of a worker's leases
+every 10 s. A result, a failure or a release is written only `WHERE worker = $w AND attempts =
+$n AND state = 'running'`, so a worker whose job expired and was claimed again cannot write:
+one result per job, no duplicate fights, no random tokens. An expired lease is retried
+elsewhere up to 3 attempts; a fight that fails fails its job at once (deterministic: another
+worker would fail the same way). A worker stopping cleanly gives its jobs back without counting
+the claim. Queuing a job notifies `lab_jobs` and finishing one `lab_jobs_done`: idle workers
+and waiting coordinators wake at once (with a 1 s poll alone, a match of trivial fights ran 50
+times slower than locally), but notifications are only hints; every decision reads the tables
+and a missed one costs at most a poll interval. Rejected: advisory locks (held by a session, lost with it,
+invisible to queries), notifications as the protocol itself (lost while disconnected).
+
+## B-022 — Workers refuse every other engine build; data travels in the ledger · 2026-12-09
+
+A job carries the engine version key of its coordinator (B-004) and a worker claims only jobs
+of its own key, reporting the others with their description (commits, source hashes,
+compiler), so a result is never produced by an engine the match does not record. No notion of
+"compatible" builds: any engine source change can change fights. The game data's `get-all`
+bytes are uploaded once per data version as a blob addressed by `data_sha256`, so workers need
+no snapshot on disk and cannot load a different one; AI bundles and suites are read from the
+ledger by content address, and plugins are compiled on each worker for its own build.
+
+## B-023 — Native AIs are pseudo-bundles versioned by their code and the engine · 2026-12-09
+
+A native AI (`lab-search`) enters the ledger like any AI: a bundle of one file, `native.toml`,
+holding its canonical specification (every parameter explicit), the hash of `lab-search`'s
+sources (computed by its build script) and the engine version key; language version 0 marks it
+(no LeekScript AI has it). The bundle hash thus changes whenever the specification, the search
+code or the engine does, and fights, matches and scorecards need nothing new: no schema
+migration, no second kind of contestant. `native:<spec>` records it for the running build and
+names it `native-<spec>`; a pseudo-bundle of another build is refused when loaded by name or
+hash rather than played by code it was not recorded with. Rejected: an `ais.native` column (a
+migration and a second code path everywhere AIs are read), hashing the specification alone
+(results of different search code would mix under one AI).
+
+## B-024 — Searches never read the fight's random generator · 2026-12-09
+
+The step API's snapshots copy the fight's generator, whose next draws are the coming critical
+hits and damage rolls. A search replaces it in every copy with its own generator, seeded from
+the AI's `seed`, the turn, the entity and the search step (each Monte-Carlo rollout differs):
+a native AI knows what a LeekScript AI can know, and stays deterministic given its seed.
+
+## B-025 — A native AI's cost is its time, stored as its operations · 2026-12-09
+
+Native runs are recorded like AI runs (`leekwars_ls::NativeAis` reports a cost per run): the
+lab reports the microseconds a run took, so ledger rows, batch summaries and `lab match`'s
+`ops/turn` give a native AI's time per turn with no new column. Times vary between runs and
+machines; they never enter a verdict. Native AIs have no operation budget: their limits are
+their search budgets (states, iterations), which keep them deterministic; time caps exist but
+are off by default.
+

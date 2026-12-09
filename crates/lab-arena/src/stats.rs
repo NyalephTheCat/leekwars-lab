@@ -234,6 +234,27 @@ impl Verdict {
             Verdict::NoDifference => format!("no significant difference between {a} and {b}"),
         }
     }
+
+    /// Text naming what the test actually established. With the usual bounds
+    /// (`elo0` ≥ 0 < `elo1`) a decision means "stronger"; with non-regression bounds
+    /// (`elo1` ≤ 0, e.g. [−15, 0]) accepting H1 only means A is not worse by more than
+    /// `−elo0`, and the mirror decision that A is not better than B by more than that.
+    pub fn describe_for(self, a: &str, b: &str, sprt: &Sprt) -> String {
+        if sprt.elo1 > 0.0 {
+            return self.describe(a, b);
+        }
+        let margin = (sprt.elo1 - sprt.elo0).abs();
+        match self {
+            Verdict::AStronger => format!(
+                "{a} is not worse than {b} (A − B ≥ {:+} Elo rather than ≤ {:+})",
+                sprt.elo1, sprt.elo0
+            ),
+            Verdict::BStronger => {
+                format!("{a} is not better than {b} by {margin} Elo or more (mirror test)")
+            }
+            Verdict::NoDifference => format!("undecided between {a} and {b}"),
+        }
+    }
 }
 
 /// Parameters of a sequential match.
@@ -507,6 +528,29 @@ impl Summary {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn verdicts_name_what_non_regression_tests_establish() {
+        let usual = Sprt {
+            elo0: 0.0,
+            elo1: 20.0,
+            alpha: 0.05,
+            beta: 0.05,
+        };
+        assert_eq!(
+            Verdict::AStronger.describe_for("x", "y", &usual),
+            "x is stronger than y"
+        );
+        let nonreg = Sprt {
+            elo0: -15.0,
+            elo1: 0.0,
+            alpha: 0.05,
+            beta: 0.05,
+        };
+        let text = Verdict::AStronger.describe_for("x", "y", &nonreg);
+        assert!(text.starts_with("x is not worse than y"), "{text}");
+        assert!(!text.contains("stronger"), "{text}");
+    }
+
     use super::*;
 
     /// A deterministic generator for the simulations.

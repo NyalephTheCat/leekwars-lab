@@ -7,5 +7,8 @@
 - [Statistics](statistics.md)
 - [Ledger](ledger.md)
 - [Loadouts](loadout.md)
+- [Planning under an account's means](plan.md)
 - [Tuning](tuning.md)
+- [Distributed jobs](jobs.md)
+- [Native search AIs](search.md)
 - [Decisions](decisions.md)

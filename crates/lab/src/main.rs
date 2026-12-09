@@ -1,7 +1,9 @@
 //! `lab`: the command line of the Leek Wars lab (unofficial). A thin front-end over
 //! `lab-ledger` and `lab-arena`; see `docs/cli.md`.
 
+mod jobs;
 mod loadout;
+mod plan;
 mod print;
 mod tune;
 
@@ -74,6 +76,20 @@ enum Command {
     Loadout {
         #[command(subcommand)]
         action: loadout::LoadoutAction,
+    },
+    /// Play queued jobs of other machines' `--distributed` commands (this build's engine
+    /// version only) until stopped (Ctrl-C).
+    Worker(jobs::WorkerArgs),
+    /// The distributed job queue: list, status (jobs and workers), cancel, retry, purge.
+    Jobs {
+        #[command(subcommand)]
+        action: jobs::JobsAction,
+    },
+    /// Plan an account's changes under its means: item costs (owned, crafted, bought),
+    /// feasibility of a proposal, constrained search per leek, pool test of a candidate.
+    Plan {
+        #[command(subcommand)]
+        action: plan::PlanAction,
     },
 }
 
@@ -148,9 +164,16 @@ struct RunArgs {
     /// (default: $LEEKWARS_DATA, else $LEEKWARS_PRIVATE/data/game).
     #[arg(long, env = "LEEKWARS_DATA")]
     data: Option<PathBuf>,
-    /// Pairs per round (default: 4 per thread, at least 16).
+    /// Pairs per round (default: 4 per thread, at least 16; 128 with --distributed).
     #[arg(long)]
     round: Option<u32>,
+    /// Play the fights on `lab worker` processes (any machine reaching the ledger, same
+    /// engine build) instead of local threads; results are the same.
+    #[arg(long)]
+    distributed: bool,
+    /// Pairs per job with --distributed.
+    #[arg(long, default_value_t = 4, requires = "distributed")]
+    job_pairs: u32,
 }
 
 #[derive(Args)]
@@ -299,13 +322,21 @@ fn run(cli: Cli) -> Result<()> {
         Command::Results { action } => results(action, &mut connect(cli.db.as_deref())?, json),
         Command::Tune(args) => tune::tune(*args, &mut connect(cli.db.as_deref())?, json),
         Command::Loadout { action } => loadout::loadout(action, cli.db.as_deref(), json),
+        Command::Worker(args) => jobs::worker(args, &conn_string(cli.db.as_deref())?, json),
+        Command::Jobs { action } => jobs::jobs(action, &mut connect(cli.db.as_deref())?, json),
+        Command::Plan { action } => plan::plan(action, cli.db.as_deref(), json),
     }
 }
 
 /// Connects to `--db`, or to the user-level cluster (started if it is stopped).
 fn connect(db: Option<&str>) -> Result<Ledger> {
+    Ledger::connect(&conn_string(db)?).context("connecting to the ledger")
+}
+
+/// `--db`, or the user-level cluster's connection (started if it is stopped).
+fn conn_string(db: Option<&str>) -> Result<String> {
     if let Some(conn) = db {
-        return Ledger::connect(conn).context("connecting to the ledger");
+        return Ok(conn.to_owned());
     }
     let cluster = Cluster::user()?;
     match cluster.status()? {
@@ -319,7 +350,7 @@ fn connect(db: Option<&str>) -> Result<Ledger> {
         }
         Status::Running => {}
     }
-    Ledger::connect(&cluster.conn_string(DATABASE)).context("connecting to the ledger")
+    Ok(cluster.conn_string(DATABASE))
 }
 
 fn db(action: DbAction, db: Option<&str>, json: bool) -> Result<()> {
@@ -559,6 +590,12 @@ fn progress_printer() -> Option<impl Fn(Progress) + Sync + Send> {
 }
 
 fn arena<'a>(ledger: &'a mut Ledger, data: &'a GameData, run: &RunArgs) -> Result<Arena<'a>> {
+    if run.distributed {
+        // Fights run on the workers: one local thread is enough.
+        let mut arena = Arena::new(ledger, data, 1, mode(run)?, cancel_on_ctrl_c())?;
+        arena.set_remote(jobs::distributed(data, run.job_pairs)?);
+        return Ok(arena);
+    }
     let mut arena = Arena::new(ledger, data, run.threads, mode(run)?, cancel_on_ctrl_c())?;
     if let Some(p) = progress_printer() {
         arena.set_progress(p);
@@ -567,8 +604,25 @@ fn arena<'a>(ledger: &'a mut Ledger, data: &'a GameData, run: &RunArgs) -> Resul
 }
 
 fn round(run: &RunArgs, threads: usize) -> u32 {
-    run.round
-        .unwrap_or_else(|| u32::try_from(threads * 4).unwrap_or(64).max(16))
+    run.round.unwrap_or_else(|| {
+        if run.distributed {
+            128
+        } else {
+            u32::try_from(threads * 4).unwrap_or(64).max(16)
+        }
+    })
+}
+
+/// `$XDG_CACHE_HOME`, else `~/.cache`.
+fn cache_dir() -> Result<PathBuf> {
+    Ok(
+        match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+            Some(d) => PathBuf::from(d),
+            None => {
+                PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?).join(".cache")
+            }
+        },
+    )
 }
 
 fn run_match(args: MatchArgs, ledger: &mut Ledger, json: bool) -> Result<()> {

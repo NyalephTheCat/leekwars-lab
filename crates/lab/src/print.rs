@@ -117,8 +117,13 @@ pub fn match_report(r: &MatchReport) {
         r.avg_turns, r.a, r.a_ops_per_turn, r.b, r.b_ops_per_turn, r.a, r.a_errors, r.b, r.b_errors
     );
     println!(
-        "  {:.1} s · {:.1} fights/s · {} threads · {} · data {} · engine {}",
-        r.elapsed_s, r.fights_per_s, r.threads, r.ai_mode, r.data_version, r.engine_version
+        "  {:.1} s · {:.1} fights/s · {} · {} · data {} · engine {}",
+        r.elapsed_s,
+        r.fights_per_s,
+        threads(r.threads),
+        r.ai_mode,
+        r.data_version,
+        r.engine_version
     );
 }
 
@@ -225,8 +230,14 @@ pub fn matches(ms: &[MatchRecord]) {
 
 pub fn match_record(m: &MatchRecord) {
     println!(
-        "match #{} ({}) · {} vs {} on {} · {} · {} threads",
-        m.id, m.kind, m.ai_a_label, m.ai_b_label, m.suite, m.ai_mode, m.threads
+        "match #{} ({}) · {} vs {} on {} · {} · {}",
+        m.id,
+        m.kind,
+        m.ai_a_label,
+        m.ai_b_label,
+        m.suite,
+        m.ai_mode,
+        threads(usize::try_from(m.threads).unwrap_or(0))
     );
     println!(
         "  status {} · {} fights · data {} · engine {} · {} → {}",
@@ -280,5 +291,14 @@ pub fn fights(fs: &[StoredFight]) {
             r.ops[1],
             r.duration_us
         );
+    }
+}
+
+/// `N threads`, or `distributed` (0: played by `lab worker` processes).
+fn threads(n: usize) -> String {
+    if n == 0 {
+        "distributed".to_owned()
+    } else {
+        format!("{n} threads")
     }
 }

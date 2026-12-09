@@ -47,6 +47,23 @@ transaction under an advisory lock and recorded in `schema_migrations`.
 
 An iteration and its candidates are written in one transaction ([Tuning](tuning.md)).
 
+### Distributed jobs (migration 4)
+
+| Table | Content |
+|---|---|
+| `jobs` | kind (`pairs`), match, AI A and B, suite, `first_pair` and `pairs`, AI mode, the data and engine versions to play with, priority, state (`pending`, `running`, `done`, `failed`, `cancelled`), attempts and their maximum, the worker holding it and its lease end, the result (fight rows as JSON, until the coordinator stores them), error; `(match, first_pair)` unique |
+| `job_workers` | worker processes: machine name, pid, engine version, threads, last heartbeat, stop time, jobs and fights done |
+| `data_versions.blob_hash` | the `data/get-all` bytes of a data version (a blob), for workers on other machines |
+
+Claims, leases, heartbeats and retries: [Distributed jobs](jobs.md).
+
+### Planned loadout changes (migration 5)
+
+`loadout_runs.kind` also takes `validate`: a pool test of a planned change (`lab plan test`),
+its parameters (both loadouts, opponent AI, test bounds) and summary (verdict, pool Elo gain
+with its interval, scores), both builds' scores in `loadout_scores` (generation −1)
+([Planning under an account's means](plan.md)).
+
 ## AI bundles
 
 `lab ai add <folder>` stores **every file** of the folder (hidden files skipped) with the entry

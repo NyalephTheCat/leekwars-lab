@@ -1,0 +1,27 @@
+[package]
+name = "lab-jobs"
+description = "Distributed execution of Leek Wars lab fights over the PostgreSQL ledger: job queue with leases, workers on several machines, a coordinator for matches and tuning (unofficial)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["leekwars", "distributed", "lab"]
+categories = ["games", "concurrency"]
+
+[dependencies]
+lab-arena.workspace = true
+lab-ledger.workspace = true
+leekwars-batch.workspace = true
+leekwars-data = { workspace = true, features = ["fs"] }
+leekwars-ls.workspace = true
+leekwars-scenario.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

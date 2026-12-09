@@ -594,6 +594,9 @@ struct Ctx {
 }
 
 fn ctx(run: &RunArgs) -> Result<Ctx> {
+    if run.distributed {
+        bail!("loadout searches do not run distributed yet (docs/jobs.md); drop --distributed");
+    }
     let path = data_path(run.data.as_deref())?;
     Ok(Ctx {
         data: lab_arena::GameData::load(&path)?,

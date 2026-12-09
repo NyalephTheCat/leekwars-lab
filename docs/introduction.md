@@ -39,4 +39,5 @@ Matches, scorecards and matrices on solo, farmer and team fights, run on one mac
 come (roadmap P4): numeric tuning of `@tune` constants (`lab-tune`), loadout search and
 counter-picks (`lab-loadout`), native search baselines (`lab-search`), ladder and tournament
 simulation (`lab-ladder`), and distributed workers on the shared PostgreSQL queue
-(`lab-jobs`, [design](https://nyalephthecat.github.io/leekwars-dev/design/lab-jobs.html)).
+(`lab-jobs`, [design](https://nyalephthecat.github.io/leekwars-dev/design/lab-jobs.html); now
+in place: [Distributed jobs](jobs.md)).

@@ -187,5 +187,6 @@ loadout and 0.56 for the base. Small numbers, one pilot: an illustration, not a 
   the confirmation with other AIs too (`lab match` on a suite holding the builds).
 - Real opponents are suite builds (final characteristics), so their own AIs are not modelled.
 - Solo fights only; descriptors are coarse and fixed.
-- Ownership (inventory, habs, crafting costs) is not modelled: "obtainable" means a player
-  can get the item, not that the account has it.
+- Ownership (inventory, habs, crafting costs) is not modelled by the search: "obtainable"
+  means a player can get the item, not that the account has it. `lab plan` adds it
+  ([Planning under an account's means](plan.md)).

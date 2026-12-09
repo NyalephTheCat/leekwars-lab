@@ -1,0 +1,125 @@
+# Planning under an account's means
+
+`lab plan` turns the loadout tools into a plan an account can actually carry out: it knows
+what the account owns, what the market sells, what can be crafted, and that one copy of an
+item is worn by one leek at a time. Code: `lab-loadout` modules `avail` (availability) and
+`plan` (profiles, local search, pool test).
+
+## Availability
+
+| Rule | Model | Source |
+|---|---|---|
+| An equipped item leaves the farmer's inventory | **stock** = free inventory + copies worn by the account's leeks; each leek wearing an item needs its own copy | client `leek.vue` (`leek/add-weapon` then `remove-weapon` from the farmer) |
+| Singletons (`singleton` items: every forgotten weapon, some schemes and potions) | at most one copy per farmer: never bought twice, never worn by two leeks of an account | game data `items[].singleton`; client `error_1009` ("all candidates are already equipped on other leeks of the farmer") |
+| One forgotten weapon per leek | validator (`MAX_FORGOTTEN`) | client `error_weapon_two_forgotten` |
+| What can be bought | the market listing (`market/get-item-templates`, `--market FILE`): weapons, chips, potions, hats. **Components and resources are not sold**: they are crafted or looted | API listing; without it, the game data's `market` + `buyable` flags |
+| Crafting | the scheme item (kind 9, `params` = scheme id) must be owned (it is not consumed); ingredients owned, crafted or bought, recursively (depth 4); extra output kept | game data `schemes`; `item/craft` takes only the scheme |
+| Prices | habs or crystals; the cheaper is taken, crystals valued at `--habs-per-crystal` (50 000: a restat potion costs 500 000 habs or 10 crystals) | market listing |
+| Restat | any characteristic whose capital goes down needs a restat potion: an owned admin potion (item 58, same effect, not sold) first, else item 49 owned, crafted (scheme 36) or bought | `loadout/apply` `use_restat`; game data `potions` |
+| Component slots | 8, `recovery_core` / `recovery_ram` take 3; components equipped beyond 8 slots **give nothing** (the server counts them in slot order) | site totals of real leeks (`total_*` of `leek/get`) |
+
+`Budget::acquire` promises one copy: a free copy, else the cheaper of crafting and buying;
+`check_account` checks a whole account's proposal at once — every target loadout validated,
+copies counted across leeks (copies the targets keep are set aside before any craft can eat
+them), the shortfall acquired from one shared budget (habs, crystals, resources), then one
+restat potion per leek taking capital back — and lists the steps (ingredients first), the cost
+and every problem.
+
+```sh
+lab plan acquire --inventory inv.json [--market listing.json] potion_restat core m_laser
+lab plan check account.toml [--market listing.json] [--habs-per-crystal N] [--no-craft] [--no-buy]
+```
+
+An account file names the inventory and, per leek, the loadout worn now and the one proposed
+(the same when omitted):
+
+```toml
+inventory = "inventory.json"      # {"habs", "crystals", "items": {"<item id>": quantity}}
+
+[[leeks]]
+name = "Leek1"
+current = "now/leek1.toml"
+target = "new/leek1.toml"
+```
+
+## Alterations
+
+Alteration items (vitamins, alloys, boosters: `data.alterations`) add characteristics to one
+component instance. Rules read from the game data and the official client's forge (facts
+only): an alteration of family *a* on a component of family *c* (`component_families`, by
+component id) adds `gains[stat][tier]` points, the tier given by `efficiency[a][c]` (×1, ×0.2,
+×0.04 → tiers 0, 1, 2); TP, MP, cores and RAM only when the families match. The instance's
+**charge** Σ delta × `weights[stat]` (deficits a quarter) never exceeds the component's
+`capacity`. An attempt (`component/alter`, up to `max_items` = 8 alterations, one component)
+spends the items and round(L² × (1 + 2 × charge after / capacity)) habs (L the component's item
+level) whatever the outcome; it succeeds, fails or **breaks** (points removed) with a
+probability the server gives (`component/alteration-preview`, depending on the dose — the sum of
+the alterations' `number` — against the component's hidden "metabolism"). Alterations stay on
+the instance when it moves. Alteration items are neither sold nor crafted: only owned ones can
+be used.
+
+`lab plan alter ACCOUNT.toml --out-dir DIR [--leek NAME…]` shares the account's alteration items
+evenly between its leeks and spends each share greedily (value of the stat for the leek's
+damage profile per point of charge), assuming every attempt succeeds: an upper bound to test in
+fights before trying, with the attempts and habs it takes.
+
+## Damage profiles
+
+A profile names the characteristic damage scales with: **strength** (`EFFECT_DAMAGE`),
+**magic** (poison), **science** (nova damage), **hybrid** (strength and magic, the damage
+capital split evenly). `lab plan profile` builds one for a leek: the damage capital
+(strength, magic, science — with `--restat`; otherwise only the unspent capital, which can go
+to `--unspent-to <stat>` first) goes to the profile, the rest of the capital stays; damage
+weapons and chips are re-picked among the leek's own items and what the account has free or
+can get, newest first, preferring the profile's (one forgotten weapon at most); other chips and
+the components stay. The account's cost of the result is printed.
+
+```sh
+lab plan profile account.toml --leek Leek1 --profile magic [--restat] [--keep-items]
+                 [--unspent-to life] [--out leek1-magic.toml] [--market listing.json]
+```
+
+## Local search
+
+`lab plan improve` searches around the worn loadout within what the account allows: spend
+unspent capital, swap weapons, chips and components for available items, move capital with
+`--restat`. Each round, neighbours and the incumbent play the same opponents and seeds; the
+best neighbour replaces the incumbent only if it also wins a re-match on fresh opponents. Its
+scores are biased upward and noisy: the result is a candidate for the pool test, never a
+verdict.
+
+## Pool test
+
+```sh
+lab plan test --ai verdant --opponent-ai main --pool SUITE --base now.toml --candidate new.toml
+              [--elo0 0 --elo1 20 --alpha 0.05 --beta 0.05] [--one-sided] [--max-pairs 2000]
+              [--level-gap 10] [--label TEXT] [--plugin]
+```
+
+Each step draws an opponent of the pool (within `--level-gap` levels) and a seed; the candidate
+and the base each play that opponent on that seed, on both sides. Per side, candidate's points
+− base's points + 1 is a pentanomial outcome (0 … 2), fed to the lab's sequential test (two
+observations per drawn opponent: they share the opponent and seed, so the error rates are
+slightly optimistic). The bounds are given in **pool Elo**: the gain of a change is the Elo of a
+score of ½ + (p_c − p_b), p the mean score against the pool, and H0/H1 are converted to the
+paired scale (pool Elo +20 is about +10 there). With bounds this close the log-likelihood ratio
+grows by at most ~0.03 per observation, so even a large gain needs about 110 observations to
+be decided. Runs are stored as `validate` loadout runs (migration 5): parameters (both loadouts,
+the opponent AI), the verdict, the gain with its interval, and both builds' scores against the
+pool.
+
+`--opponent-ai` drives the opponents with another AI. With one AI on both sides, mirror fights
+of some AIs are mostly draws (verdant against itself: 60–90 % draws at levels 36 to 177,
+against 3–5 % in real garden fights), which hides every difference between builds.
+
+## Limits
+
+- Solo fights only (the evaluator plays solo scenarios); farmer and team compositions are not
+  modelled.
+- Opponents are suite builds (final characteristics) driven by one AI, not their own AIs.
+- Item alterations stay with their component instance; a component moved to another leek
+  keeps none.
+- Alteration plans assume every attempt succeeds (the success and break probabilities are
+  server-side); the real outcome can be lower.
+- The market listing is a snapshot: prices and the restat potion count must be refreshed before
+  applying a plan.

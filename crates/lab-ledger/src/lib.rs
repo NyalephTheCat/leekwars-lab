@@ -6,6 +6,7 @@
 //!   migrations on connect;
 //! - [`AiBundle`]: an AI frozen as its files, addressed by [`AiBundle::hash`];
 //! - [`cluster`]: the user-level cluster of D-038 and throwaway clusters for tests;
+//! - [`jobs`]: the queue of distributed fight jobs, their leases and workers (`lab-jobs`);
 //! - **versions**: [`Ledger::fights`] refuses to return fights of several (data, engine)
 //!   version pairs together unless [`Versions::AllowMixed`] is passed (B-005).
 //!
@@ -13,6 +14,7 @@
 
 pub mod bundle;
 pub mod cluster;
+pub mod jobs;
 pub mod tune;
 
 use std::collections::BTreeMap;
@@ -23,6 +25,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use bundle::{AiBundle, sha256_hex};
+pub use jobs::{
+    ClaimedJob, JobCount, JobFilter, JobProgress, JobRecord, JobState, Lease, NewJob, NewWorker,
+    WorkerRecord,
+};
 pub use tune::{NewTuneRun, TuneCandidate, TuneIteration, TuneRunRecord, TuneStatus};
 
 /// Embedded migrations: (version, name, SQL), applied in order.
@@ -30,6 +36,12 @@ pub const MIGRATIONS: &[(i32, &str, &str)] = &[
     (1, "initial", include_str!("../migrations/0001_initial.sql")),
     (2, "tune", include_str!("../migrations/0002_tune.sql")),
     (3, "loadout", include_str!("../migrations/0003_loadout.sql")),
+    (4, "jobs", include_str!("../migrations/0004_jobs.sql")),
+    (
+        5,
+        "loadout_validate",
+        include_str!("../migrations/0005_loadout_validate.sql"),
+    ),
 ];
 
 /// What can go wrong.
