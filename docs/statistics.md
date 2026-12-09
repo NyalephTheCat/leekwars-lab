@@ -1,0 +1,74 @@
+# Statistics
+
+All of it lives in `lab-arena/src/stats.rs`.
+
+## Paired fights
+
+A match plays **pairs**: pair `k` of a suite fixes an engine seed and the leek build of every
+slot; the pair's two fights put AI A on side 1 then on side 2, everything else equal. This
+cancels the side and first-move bias and the build matchup (A plays build X against Y once and
+build Y against X once), which removes most of the variance that is not about the AIs.
+
+The two fights of a pair are correlated, so the unit of every statistic is the pair, scored by
+A's points over its two fights: 0, ½, 1, 1½ or 2 (a win is 1 point, a **draw ½**). The counts of
+these five outcomes are the **pentanomial** distribution of the match.
+
+## Elo and score
+
+A's expected score `s` and the Elo difference `d = elo(A) − elo(B)` are linked by the logistic
+model `s = 1 / (1 + 10^(−d/400))`. The score includes draws (`s = P(win) + P(draw)/2`), so a test
+"on win probability" and a test on Elo are the same test: `lab match --p0 0.5 --p1 0.55` is
+converted to Elo bounds.
+
+The estimate printed with every match is the mean pair score with a 95 % normal interval
+(`mean ± 1.96 · sd / √pairs`), mapped to Elo.
+
+## The sequential test (GSPRT)
+
+`lab match` plays until a **sequential probability ratio test** decides, which needs far fewer
+fights than a fixed sample when the AIs differ a lot and still controls the error rates when they
+do not. Hypotheses are Elo differences:
+
+- H0: `d = elo0` (default 0), H1: `d = elo1` (default +20);
+- α (accept H1 when H0 holds) and β (accept H0 when H1 holds), default 5 % each;
+- stop when the log-likelihood ratio leaves `[ln(β/(1−α)), ln((1−β)/α)]` = `[−2.94, +2.94]`.
+
+The draw rate and the pair correlation are unknown, so the likelihood is the **generalised**
+one: under each hypothesis, the pentanomial distribution of maximum likelihood whose mean is the
+hypothesis' score (a Lagrange multiplier found by bisection), as in chess engine testing
+(fishtest's pentanomial GSPRT). Empty outcomes get a weight of 10⁻³ so no outcome has probability
+zero. Unlike the normal approximation, this LLR stays small after a handful of pairs.
+
+**Two-sided by default.** The classic test only answers "is A better by `elo1`?". `lab match`
+also runs the mirror test (H0 `−elo0` against H1 `−elo1`) and concludes:
+
+| Upper test | Mirror test | Verdict |
+|---|---|---|
+| H1 | — | A is stronger |
+| — | H1 | B is stronger |
+| H0 | H0 | no difference of `elo1` either way |
+
+Each test stops at its first crossing. `--one-sided` runs the classic test alone.
+
+**Deterministic stopping.** Pairs are played in rounds over the thread pool, but they are fed to
+the test in index order and the match is cut at the pair that decides: the verdict, the number
+of fights and the stored fights do not depend on the thread count or the round size.
+
+`--max-fights` (default 20 000) ends an undecided match; `--fixed N` plays exactly `N` pairs.
+
+## Ratings (round robins)
+
+`lab matrix` plays every couple of AIs on a suite and fits a **Bradley–Terry** model (the
+logistic model behind Elo, all players at once) by the minorisation–maximisation algorithm, draws
+counted as half wins, with one virtual draw between every pair of players that met (keeps an
+unbeaten player finite). Ratings are centred on 0 on the Elo scale. The 95 % intervals come from
+the inverse Fisher information (pseudo-inverse of its Laplacian); they treat the fights as
+independent, which slightly understates the error of paired fights.
+
+## Scorecards
+
+Per suite and opponent, and per fight type over every opponent: fights, wins/draws/losses, score
+and Elo difference with its interval (complete pairs only), mean turns, the AI's operations per
+AI run (mean and 95th percentile of the per-fight means), its most expensive single run, the
+opponent's operations per run and the system errors in the AI's farmer logs (crashes, invalid
+AI…). Operations count the leeks' own turns; summons' closures are not included.

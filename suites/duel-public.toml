@@ -1,0 +1,87 @@
+# Example suite: solo duels between level-300 builds of public fights (the generator's
+# anonymised replay fixtures), the kind of leeks verdant plays in the garden.
+#
+#   lab suite add suites/duel-public.toml
+#   lab match verdant my-ai --suite duel-public --jit
+#
+# Item ids are those of the official game data; run with any recent snapshot (`--data`).
+
+name = "duel-public"
+description = "Solo duels, level-300 builds of public fights, random pairing"
+fight_type = "solo"
+context = "garden"
+max_turns = 64
+seed = 1
+pairing = "random"
+
+[[builds]]
+name = "strength-tank"
+level = 301
+life = 2620
+tp = 24
+mp = 6
+strength = 635
+wisdom = 330
+agility = 120
+resistance = 340
+science = 130
+magic = 50
+frequency = 170
+cores = 18
+ram = 22
+weapons = [117, 47, 180, 107]
+chips = [8, 9, 16, 22, 25, 26, 28, 29, 33, 34, 35, 59, 67, 68, 80, 84, 110, 114, 143, 144, 154, 168]
+
+[[builds]]
+name = "science-agility"
+level = 301
+life = 1690
+tp = 26
+mp = 6
+strength = 490
+wisdom = 80
+agility = 430
+resistance = -20
+science = 590
+magic = 140
+frequency = 140
+cores = 6
+ram = 15
+weapons = [278, 187]
+chips = [8, 12, 14, 15, 16, 17, 25, 27, 28, 34, 59, 68, 79, 144, 276]
+
+[[builds]]
+name = "strength-mobile"
+level = 301
+life = 2420
+tp = 25
+mp = 8
+strength = 585
+wisdom = 280
+agility = 70
+resistance = 286
+science = 110
+magic = 0
+frequency = 190
+cores = 19
+ram = 22
+weapons = [506, 47, 107, 153]
+chips = [8, 16, 17, 22, 25, 29, 32, 34, 35, 36, 59, 67, 68, 80, 84, 105, 110, 144, 154, 168, 173, 276]
+
+[[builds]]
+name = "magic-wisdom"
+level = 301
+life = 2295
+tp = 25
+mp = 6
+strength = 50
+wisdom = 400
+agility = 90
+resistance = 410
+science = 150
+magic = 520
+frequency = 190
+cores = 16
+ram = 19
+weapons = [107, 46, 48, 115]
+chips = [20, 22, 34, 35, 59, 67, 80, 93, 95, 97, 98, 99, 110, 144, 154, 155, 156, 168, 171]

@@ -1,0 +1,46 @@
+//! Evaluation of Leek Wars AIs (unofficial): which of two AIs is stronger, by how much, and
+//! how an AI does per fight type.
+//!
+//! - [`suite`]: suites (fight type, team size, leek builds listed or drawn from real fights,
+//!   pairing, seeds), resolved into immutable, content-addressed versions;
+//! - [`runner`]: matches of paired fights (same seed and builds, sides swapped) over a
+//!   `leekwars-batch` pool, stored round by round in the ledger, sequential (stop when the
+//!   test decides) or fixed;
+//! - [`stats`]: Elo, the pentanomial GSPRT, Bradley–Terry ratings, confidence intervals;
+//! - [`report`]: scorecards per fight type and opponent, win-rate matrices;
+//! - [`data`]: game data snapshots and the engine version results are tagged with.
+//!
+//! The statistics and the reasons behind them: `docs/statistics.md`.
+
+pub mod data;
+pub mod report;
+pub mod runner;
+pub mod stats;
+pub mod suite;
+
+pub use data::{GameData, engine_version};
+pub use report::{Matrix, Scorecard, ScorecardRow, matrix, scorecard};
+pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode};
+pub use stats::{Estimate, Pentanomial, Sprt, TestParams, Verdict};
+pub use suite::{Suite, SuiteFile};
+
+/// What can go wrong.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// The ledger failed or refused.
+    #[error(transparent)]
+    Ledger(#[from] lab_ledger::Error),
+    /// A suite is invalid.
+    #[error("suite: {0}")]
+    Suite(String),
+    /// Game data could not be loaded or does not fit.
+    #[error("game data: {0}")]
+    Data(String),
+    /// An AI cannot play.
+    #[error("{0}")]
+    Ai(String),
+    /// Fights could not be run.
+    #[error("run: {0}")]
+    Run(String),
+}

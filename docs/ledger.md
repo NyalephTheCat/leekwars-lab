@@ -1,0 +1,74 @@
+# Ledger
+
+The ledger is a PostgreSQL database (`leekwars`) in a cluster owned by the user (D-038):
+`~/.local/share/leekwars/pg` (or `$XDG_DATA_HOME/leekwars/pg`), port **5433**, started and
+stopped on demand, no system service, no sudo, deletable as a folder.
+
+| Path | What |
+|---|---|
+| `data/` | the cluster (`initdb`) |
+| `run/` | its unix socket (mode 0700) |
+| `postgres.log` | the server log |
+| `password` | password of the `lab` role for TCP connections (mode 0600) |
+
+Local connections use the socket (trust: only the owner can open the directory); TCP listens on
+`localhost` and needs the password (SCRAM), so other machines come in through an SSH tunnel:
+`ssh -L 5433:localhost:5433 host`, then `lab --db "$(lab db url)" …` (or `LEEKWARS_LAB_DB`).
+Any other PostgreSQL works too: pass `--db`.
+
+`lab` starts the cluster when a command needs it and it is stopped; `lab db stop` stops it.
+
+## Schema
+
+Migrations are SQL files embedded in `lab-ledger` (`migrations/`), applied on connect in one
+transaction under an advisory lock and recorded in `schema_migrations`.
+
+| Table | Content |
+|---|---|
+| `blobs` | file contents by SHA-256 |
+| `ais` | AI bundles: hash, entry file, LeekScript version, strict mode |
+| `ai_files` | (AI, path) → blob |
+| `ai_names`, `ai_name_history` | names pointing at bundles (movable tags) and their moves |
+| `data_versions` | game data snapshots: `master_version`, SHA-256 of `data/get-all` |
+| `engine_versions` | engine builds: key, description, components (JSON) |
+| `suites` | resolved suites (JSON), by content hash; a name has many versions |
+| `matches` | A, B, suite, versions, AI mode, threads, parameters, status, verdict, summary |
+| `fights` | one row per fight: pair index, swapped, seed, fight type, AI of each side, winner (1, 2, 0 = draw), turns, operations / AI runs / most expensive run / system errors per side, wall time, data and engine versions |
+| `scorecards` | computed scorecards (JSON), the matches they read, their versions (null when mixing was allowed) |
+
+## AI bundles
+
+`lab ai add <folder>` stores **every file** of the folder (hidden files skipped) with the entry
+file, the LeekScript version and strict mode (from the entry's `// @version:N` and
+`// @strict` pragmas unless given). The bundle hash is the SHA-256 of
+`lsai-bundle-v1 \0 entry \0 version \0 strict|loose \0` followed by `path \0 sha256(content) \0`
+for every file in path order: the same AI always maps to the same row, and matches read frozen
+copies, never live files. Names (`verdant`) move to the latest bundle added under them; older
+bundles stay addressable by hash prefix (`lab match e5dfe937 …`) or `#id`.
+
+## Versions and refusal
+
+Every fight row carries the **data version** (key `<master_version>-<12 hex of the data
+hash>`) and the **engine version**. The engine version is recorded when `lab-arena` is built:
+for each repository providing `leekwars-*` or `leekscript-*` crates to the build, its crate
+versions, its commit (from the git source, or the local checkout plus a dirty flag) and a hash of
+the crates' sources, plus the compiler and the target. Its key is the first 16 hex digits of the
+SHA-256 of that record, so two builds share a key only if every engine source file is the same.
+
+Results of different versions are not comparable (a rule fix changes fights). Queries that
+aggregate fights (`Ledger::fights` with `Versions::Strict`, used by `lab results summary`,
+`lab scorecard --from-ledger`, `lab matrix --from-ledger`) **fail** with the list of version
+groups when the fights span more than one (data, engine) pair; `--allow-mixed` aggregates them
+anyway and the stored scorecard is marked as mixed.
+
+Fights are deterministic given (suite, pair, sides, versions): when matches replay pairs already
+stored (a scorecard run twice starts at pair 0 again), aggregations keep one copy
+(`lab_ledger::dedup_fights`), so repeated runs do not inflate the sample.
+
+## Tests
+
+Tests that need PostgreSQL create a throwaway cluster (`TempCluster`): `initdb` into a
+temporary directory, socket only, no fsync, a free port, stopped and deleted on drop. The server
+binaries are found through `$LEEKWARS_PG_BIN`, `PATH`, `/usr/lib/postgresql/<major>/bin`
+(Debian, Ubuntu, GitHub runners) or `/usr/local/pgsql/bin`; without them the tests print why
+and pass.

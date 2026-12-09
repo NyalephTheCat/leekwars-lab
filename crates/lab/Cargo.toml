@@ -1,0 +1,27 @@
+[package]
+name = "lab"
+description = "Command line of the Leek Wars lab: ledger cluster, AI bundles, suites, matches, scorecards, matrices (unofficial)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "lab"
+path = "src/main.rs"
+
+[dependencies]
+lab-arena.workspace = true
+lab-ledger.workspace = true
+leekwars-batch.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+ctrlc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

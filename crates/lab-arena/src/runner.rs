@@ -1,0 +1,558 @@
+//! Running matches: paired fights over a [`Batch`], stored in the ledger as they finish.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use lab_ledger::{
+    AiRecord, EngineVersion, FightRow, Ledger, MatchKind, MatchStatus, NewMatch, SuiteRecord,
+};
+use leekwars_batch::{AiMode, Batch, Cancel, Control, FightSummary, Outcome, Progress};
+use leekwars_ls::{AiPlugins, AiSource};
+use serde::{Deserialize, Serialize};
+
+use crate::Error;
+use crate::data::GameData;
+use crate::stats::{Estimate, Pentanomial, SequentialTest, TestParams, Verdict};
+use crate::suite::{PairSpec, Suite};
+
+/// An AI of the ledger, ready to play.
+#[derive(Clone, Debug)]
+pub struct LoadedAi {
+    /// Its ledger row.
+    pub record: AiRecord,
+    /// As a scenario AI.
+    pub ai: leekwars_scenario::Ai,
+    /// As the controller compiles it.
+    pub source: AiSource,
+}
+
+impl LoadedAi {
+    /// Its display name.
+    pub fn label(&self) -> String {
+        self.record.label()
+    }
+}
+
+/// How the AIs run (identical results; speed differs).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// The interpreter.
+    Interpreter,
+    /// The Cranelift JIT.
+    Jit,
+    /// Native plugins compiled ahead of time, cached in a folder.
+    Plugin {
+        /// The plugin cache.
+        cache: PathBuf,
+    },
+}
+
+impl Mode {
+    /// Its name in the ledger.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Mode::Interpreter => "interpreter",
+            Mode::Jit => "jit",
+            Mode::Plugin { .. } => "plugin",
+        }
+    }
+}
+
+/// How long a match runs.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MatchOptions {
+    /// Sequential test (stop when decided); `None`: a fixed number of pairs.
+    pub test: Option<TestParams>,
+    /// At most this many pairs (two fights each).
+    pub max_pairs: u32,
+    /// Pairs run per round between two looks at the test. The verdict does not depend on it:
+    /// pairs are fed to the test in order and the match is cut at the deciding pair.
+    pub round: u32,
+}
+
+/// Where a running match stands (after each round).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MatchProgress {
+    /// Pairs stored.
+    pub pairs: u64,
+    /// A's estimate.
+    pub estimate: Estimate,
+    /// Log-likelihood ratios (A better; mirror) when sequential.
+    pub llr: Option<(f64, Option<f64>)>,
+    /// Test bounds when sequential.
+    pub bounds: Option<(f64, f64)>,
+    /// Fights per second so far.
+    pub fights_per_s: f64,
+}
+
+/// A match's result.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MatchReport {
+    /// Ledger id.
+    pub match_id: i64,
+    /// AI A.
+    pub a: String,
+    /// AI A's bundle hash.
+    pub a_hash: String,
+    /// AI B.
+    pub b: String,
+    /// AI B's bundle hash.
+    pub b_hash: String,
+    /// Suite name.
+    pub suite: String,
+    /// Suite hash.
+    pub suite_hash: String,
+    /// Fight type.
+    pub fight_type: String,
+    /// `sprt` or `fixed`.
+    pub kind: MatchKind,
+    /// Final state.
+    pub status: MatchStatus,
+    /// Verdict of a decided sequential match.
+    pub verdict: Option<Verdict>,
+    /// The verdict in words.
+    pub verdict_text: Option<String>,
+    /// Test parameters (sequential).
+    pub test: Option<TestParams>,
+    /// Pairs played.
+    pub pairs: u64,
+    /// Fights played.
+    pub fights: u64,
+    /// A's wins.
+    pub wins: u64,
+    /// Draws.
+    pub draws: u64,
+    /// A's losses.
+    pub losses: u64,
+    /// Pair outcomes.
+    pub pentanomial: Pentanomial,
+    /// A's score and Elo difference.
+    pub estimate: Estimate,
+    /// Final log-likelihood ratios (sequential).
+    pub llr: Option<(f64, Option<f64>)>,
+    /// Test bounds (sequential).
+    pub bounds: Option<(f64, f64)>,
+    /// Mean turns per fight.
+    pub avg_turns: f64,
+    /// A's mean operations per AI run.
+    pub a_ops_per_turn: f64,
+    /// B's mean operations per AI run.
+    pub b_ops_per_turn: f64,
+    /// System errors of A's leeks.
+    pub a_errors: u64,
+    /// System errors of B's leeks.
+    pub b_errors: u64,
+    /// Wall time.
+    pub elapsed_s: f64,
+    /// Throughput.
+    pub fights_per_s: f64,
+    /// Worker threads.
+    pub threads: usize,
+    /// AI mode.
+    pub ai_mode: String,
+    /// Data version key.
+    pub data_version: String,
+    /// Engine version key.
+    pub engine_version: String,
+}
+
+/// Runs matches and stores them.
+pub struct Arena<'a> {
+    ledger: &'a mut Ledger,
+    batch: Batch,
+    data: &'a GameData,
+    data_version_id: i32,
+    engine_version_id: i32,
+    engine: EngineVersion,
+    mode: Mode,
+    plugins: AiPlugins,
+    cancel: Cancel,
+    progress: Option<Box<dyn Fn(Progress) + Sync + Send + 'a>>,
+}
+
+impl std::fmt::Debug for Arena<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Arena")
+            .field("threads", &self.batch.threads())
+            .field("mode", &self.mode)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Totals of a match in progress.
+#[derive(Default)]
+struct Tally {
+    test_counts: Pentanomial,
+    wins: u64,
+    draws: u64,
+    losses: u64,
+    turns: u64,
+    ops: [i64; 2],
+    runs: [i64; 2],
+    errors: [u64; 2],
+}
+
+impl Tally {
+    fn add(&mut self, pair: &[FightRow; 2]) {
+        let mut points = 0.0;
+        for f in pair {
+            let p = a_points(f);
+            points += p;
+            if p > 0.75 {
+                self.wins += 1;
+            } else if p < 0.25 {
+                self.losses += 1;
+            } else {
+                self.draws += 1;
+            }
+            self.turns += f.turns.max(0) as u64;
+            // A's side: 1 normally, 2 when swapped.
+            let (a, b) = if f.swapped { (1, 0) } else { (0, 1) };
+            self.ops[0] += f.ops[a];
+            self.ops[1] += f.ops[b];
+            self.runs[0] += i64::from(f.runs[a]);
+            self.runs[1] += i64::from(f.runs[b]);
+            self.errors[0] += f.errors[a].max(0) as u64;
+            self.errors[1] += f.errors[b].max(0) as u64;
+        }
+        self.test_counts.add(points);
+    }
+}
+
+/// A's points in a fight of a match (A plays side 1 unless swapped).
+pub fn a_points(f: &FightRow) -> f64 {
+    let a_side = if f.swapped { 2 } else { 1 };
+    match f.winner {
+        0 => 0.5,
+        w if w == a_side => 1.0,
+        _ => 0.0,
+    }
+}
+
+fn ratio(a: i64, b: i64) -> f64 {
+    if b == 0 { 0.0 } else { a as f64 / b as f64 }
+}
+
+impl<'a> Arena<'a> {
+    /// An arena on `threads` workers (0: all CPUs), registering the data and engine versions.
+    pub fn new(
+        ledger: &'a mut Ledger,
+        data: &'a GameData,
+        threads: usize,
+        mode: Mode,
+        cancel: Cancel,
+    ) -> Result<Self, Error> {
+        let engine = crate::data::engine_version();
+        let data_version_id = ledger.data_version_id(&data.version)?;
+        let engine_version_id = ledger.engine_version_id(&engine)?;
+        let batch = Batch::new(threads).map_err(|e| Error::Run(e.to_string()))?;
+        Ok(Arena {
+            ledger,
+            batch,
+            data,
+            data_version_id,
+            engine_version_id,
+            engine,
+            mode,
+            plugins: AiPlugins::new(),
+            cancel,
+            progress: None,
+        })
+    }
+
+    /// Called from the workers after each fight.
+    pub fn set_progress(&mut self, f: impl Fn(Progress) + Sync + Send + 'a) {
+        self.progress = Some(Box::new(f));
+    }
+
+    /// Worker threads.
+    pub fn threads(&self) -> usize {
+        self.batch.threads()
+    }
+
+    /// The ledger.
+    pub fn ledger(&mut self) -> &mut Ledger {
+        self.ledger
+    }
+
+    /// The engine version results are tagged with.
+    pub fn engine(&self) -> &EngineVersion {
+        &self.engine
+    }
+
+    /// Loads an AI from the ledger and checks that it compiles.
+    pub fn load_ai(&mut self, reference: &str) -> Result<LoadedAi, Error> {
+        let record = self.ledger.ai(reference)?;
+        let bundle = self.ledger.ai_bundle(record.id)?;
+        let ai = leekwars_scenario::Ai {
+            entry: Some(bundle.entry.clone()),
+            files: bundle.files,
+            code: None,
+            version: bundle.version,
+            strict: bundle.strict,
+        };
+        let source = ai.source().map_err(|e| Error::Ai(e.to_string()))?;
+        if let Some(e) = leekwars_ls::compile(&source).error {
+            return Err(Error::Ai(format!(
+                "AI `{}` does not compile: {e}",
+                record.label()
+            )));
+        }
+        Ok(LoadedAi { record, ai, source })
+    }
+
+    /// Loads a suite from the ledger and checks its data requirement.
+    pub fn load_suite(&mut self, reference: &str) -> Result<(SuiteRecord, Suite), Error> {
+        let record = self.ledger.suite(reference)?;
+        let suite = Suite::from_json(&record.content)?;
+        if let Some(required) = &suite.data
+            && *required != self.data.version.master_version
+        {
+            return Err(Error::Data(format!(
+                "suite `{}` needs game data {required}, loaded {}",
+                suite.name, self.data.version.master_version
+            )));
+        }
+        Ok((record, suite))
+    }
+
+    fn ai_mode(&mut self, ais: [&LoadedAi; 2]) -> Result<AiMode, Error> {
+        Ok(match &self.mode {
+            Mode::Interpreter => AiMode::Interpreter,
+            Mode::Jit => AiMode::Jit,
+            Mode::Plugin { cache } => {
+                let missing: Vec<AiSource> = ais
+                    .iter()
+                    .filter(|a| self.plugins.get(&a.source).is_none())
+                    .map(|a| a.source.clone())
+                    .collect();
+                if !missing.is_empty() {
+                    let dir = cache.join(self.engine.key());
+                    let built = self
+                        .batch
+                        .compile_plugins(&missing, &dir)
+                        .map_err(|e| Error::Ai(e.to_string()))?;
+                    for source in &missing {
+                        if let Some(p) = built.get(source) {
+                            self.plugins.insert(source.clone(), p.to_path_buf());
+                        }
+                    }
+                }
+                AiMode::Plugins(self.plugins.clone())
+            }
+        })
+    }
+
+    /// Plays pairs `start..start + count`: both fights of each, A on side 1 then on side 2.
+    /// `None` for pairs not completed (cancelled).
+    fn play_pairs(
+        &self,
+        a: &LoadedAi,
+        b: &LoadedAi,
+        suite: &Suite,
+        start: u32,
+        count: u32,
+        mode: &AiMode,
+    ) -> Result<Vec<Option<[FightRow; 2]>>, Error> {
+        let specs: Vec<PairSpec> = (start..start + count).map(|i| suite.pair(i)).collect();
+        let scenarios: Vec<_> = specs
+            .iter()
+            .flat_map(|p| {
+                [
+                    suite.scenario(p, [&a.ai, &b.ai]),
+                    suite.scenario(p, [&b.ai, &a.ai]),
+                ]
+            })
+            .collect();
+        let control = Control {
+            progress: self.progress.as_deref().map(|f| f as _),
+            cancel: Some(&self.cancel),
+        };
+        let outcomes = self
+            .batch
+            .run(&scenarios, &self.data.catalog, mode, &control);
+        let mut out = Vec::with_capacity(specs.len());
+        for (p, pair) in specs.iter().zip(outcomes.chunks(2)) {
+            let mut rows = Vec::with_capacity(2);
+            for (swapped, o) in [false, true].into_iter().zip(pair) {
+                match o {
+                    Outcome::Done(s) => {
+                        rows.push(fight_row(p, swapped, suite, a.record.id, b.record.id, s))
+                    }
+                    Outcome::Failed(e) => {
+                        return Err(Error::Run(format!("pair {} fight failed: {e}", p.index)));
+                    }
+                    Outcome::Cancelled => {}
+                }
+            }
+            out.push(<[FightRow; 2]>::try_from(rows).ok());
+        }
+        Ok(out)
+    }
+
+    /// Plays a match of `a` against `b` on a suite, storing fights round by round.
+    pub fn run_match(
+        &mut self,
+        a: &LoadedAi,
+        b: &LoadedAi,
+        suite_ref: &SuiteRecord,
+        suite: &Suite,
+        options: &MatchOptions,
+        observer: &mut dyn FnMut(&MatchProgress),
+    ) -> Result<MatchReport, Error> {
+        let mode = self.ai_mode([a, b])?;
+        let kind = if options.test.is_some() {
+            MatchKind::Sprt
+        } else {
+            MatchKind::Fixed
+        };
+        let match_id = self.ledger.create_match(&NewMatch {
+            kind,
+            ai_a: a.record.id,
+            ai_b: b.record.id,
+            suite_id: suite_ref.id,
+            data_version_id: self.data_version_id,
+            engine_version_id: self.engine_version_id,
+            ai_mode: self.mode.name().to_owned(),
+            threads: i32::try_from(self.batch.threads()).unwrap_or(i32::MAX),
+            params: serde_json::to_value(options).unwrap_or_default(),
+        })?;
+        let started = Instant::now();
+        let mut test = options.test.map(SequentialTest::new);
+        let mut tally = Tally::default();
+        let mut next = 0u32;
+        let mut verdict = None;
+        let round = options.round.max(1);
+        let status = loop {
+            if self.cancel.is_cancelled() {
+                break MatchStatus::Cancelled;
+            }
+            let count = round.min(options.max_pairs.saturating_sub(next));
+            if count == 0 {
+                break MatchStatus::Undecided;
+            }
+            let pairs = match self.play_pairs(a, b, suite, next, count, &mode) {
+                Ok(p) => p,
+                Err(e) => {
+                    let summary = serde_json::json!({ "error": e.to_string() });
+                    self.ledger
+                        .finish_match(match_id, MatchStatus::Failed, None, &summary)?;
+                    return Err(e);
+                }
+            };
+            let mut rows = Vec::new();
+            let mut incomplete = false;
+            for pair in pairs {
+                let Some(pair) = pair else {
+                    incomplete = true;
+                    break;
+                };
+                tally.add(&pair);
+                rows.extend(pair.iter().cloned());
+                next += 1;
+                if let Some(t) = &mut test {
+                    let points = a_points(&pair[0]) + a_points(&pair[1]);
+                    if let Some(v) = t.push(points) {
+                        verdict = Some(v);
+                        break;
+                    }
+                }
+            }
+            self.ledger.add_fights(match_id, &rows)?;
+            let elapsed = started.elapsed().as_secs_f64();
+            observer(&MatchProgress {
+                pairs: tally.test_counts.pairs(),
+                estimate: tally.test_counts.estimate(),
+                llr: test.as_ref().map(SequentialTest::llr),
+                bounds: test.as_ref().map(|t| t.params.sprt.bounds()),
+                fights_per_s: 2.0 * tally.test_counts.pairs() as f64 / elapsed.max(1e-9),
+            });
+            if verdict.is_some() {
+                break MatchStatus::Decided;
+            }
+            if incomplete {
+                break MatchStatus::Cancelled;
+            }
+        };
+        let elapsed = started.elapsed().as_secs_f64();
+        let pairs = tally.test_counts.pairs();
+        let fights = 2 * pairs;
+        let report = MatchReport {
+            match_id,
+            a: a.label(),
+            a_hash: a.record.hash.clone(),
+            b: b.label(),
+            b_hash: b.record.hash.clone(),
+            suite: suite.name.clone(),
+            suite_hash: suite_ref.hash.clone(),
+            fight_type: suite.fight_type.name().to_owned(),
+            kind,
+            status,
+            verdict,
+            verdict_text: verdict.map(|v| v.describe(&a.label(), &b.label())),
+            test: options.test,
+            pairs,
+            fights,
+            wins: tally.wins,
+            draws: tally.draws,
+            losses: tally.losses,
+            pentanomial: tally.test_counts,
+            estimate: tally.test_counts.estimate(),
+            llr: test.as_ref().map(SequentialTest::llr),
+            bounds: test.as_ref().map(|t| t.params.sprt.bounds()),
+            avg_turns: ratio(tally.turns as i64, fights as i64),
+            a_ops_per_turn: ratio(tally.ops[0], tally.runs[0]),
+            b_ops_per_turn: ratio(tally.ops[1], tally.runs[1]),
+            a_errors: tally.errors[0],
+            b_errors: tally.errors[1],
+            elapsed_s: elapsed,
+            fights_per_s: fights as f64 / elapsed.max(1e-9),
+            threads: self.batch.threads(),
+            ai_mode: self.mode.name().to_owned(),
+            data_version: self.data.version.key(),
+            engine_version: self.engine.key(),
+        };
+        let summary = serde_json::to_value(&report).unwrap_or_default();
+        self.ledger
+            .finish_match(match_id, status, report.verdict_text.as_deref(), &summary)?;
+        Ok(report)
+    }
+}
+
+/// The ledger row of a fight of pair `p`.
+fn fight_row(
+    p: &PairSpec,
+    swapped: bool,
+    suite: &Suite,
+    a: i64,
+    b: i64,
+    s: &FightSummary,
+) -> FightRow {
+    let (side1, side2) = if swapped { (b, a) } else { (a, b) };
+    let t = [s.team_totals(0), s.team_totals(1)];
+    FightRow {
+        pair_index: i32::try_from(p.index).unwrap_or(i32::MAX),
+        swapped,
+        seed: p.seed,
+        fight_type: suite.fight_type.name().to_owned(),
+        ai_side1: side1,
+        ai_side2: side2,
+        winner: match s.winner {
+            0 => 1,
+            1 => 2,
+            _ => 0,
+        },
+        turns: s.turns,
+        ops: [t[0].ops, t[1].ops],
+        runs: [
+            i32::try_from(t[0].ai_runs).unwrap_or(i32::MAX),
+            i32::try_from(t[1].ai_runs).unwrap_or(i32::MAX),
+        ],
+        max_ops: [t[0].max_run_ops, t[1].max_run_ops],
+        errors: [
+            i32::try_from(t[0].errors).unwrap_or(i32::MAX),
+            i32::try_from(t[1].errors).unwrap_or(i32::MAX),
+        ],
+        duration_us: i64::try_from(s.elapsed.as_micros()).unwrap_or(i64::MAX),
+    }
+}

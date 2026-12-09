@@ -1,0 +1,12 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    # Tests needing PostgreSQL start a throwaway cluster with the runner's binaries
+    # (/usr/lib/postgresql/*/bin) and skip with a message where there are none.
+    uses: NyalephTheCat/leekwars-dev/.github/workflows/rust.yml@main

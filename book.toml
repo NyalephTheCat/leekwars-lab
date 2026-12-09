@@ -1,0 +1,9 @@
+[book]
+title = "leekwars-lab"
+authors = ["NyalephTheCat"]
+language = "en"
+src = "docs"
+
+[output.html]
+git-repository-url = "https://github.com/NyalephTheCat/leekwars-lab"
+edit-url-template = "https://github.com/NyalephTheCat/leekwars-lab/edit/main/{path}"

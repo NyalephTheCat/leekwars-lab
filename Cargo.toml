@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/NyalephTheCat/leekwars-lab"
+authors = ["NyalephTheCat"]
+
+[workspace.dependencies]
+lab-ledger = { path = "crates/lab-ledger", version = "0.1.0" }
+lab-arena = { path = "crates/lab-arena", version = "0.1.0" }
+
+# leekwars-core: git tag until published on crates.io (local checkouts via the umbrella [patch]).
+leekwars-data = { git = "https://github.com/NyalephTheCat/leekwars-core", tag = "v0.1.1", version = "0.1.1" }
+leekwars-fightlog = { git = "https://github.com/NyalephTheCat/leekwars-core", tag = "v0.1.1", version = "0.1.1" }
+
+# leekwars-generator: git tag until published on crates.io (B-002); local checkout via the
+# umbrella [patch].
+leekwars-engine = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
+leekwars-ls = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
+leekwars-scenario = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
+leekwars-batch = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.1.0", version = "0.1.0" }
+
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+ctrlc = "3"
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+thiserror = "2"
+toml = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+debug = "line-tables-only"
+lto = "fat"
+codegen-units = 1

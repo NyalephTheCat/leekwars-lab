@@ -1,0 +1,22 @@
+[package]
+name = "lab-ledger"
+description = "The Leek Wars lab's results ledger: PostgreSQL schema and migrations, content-addressed AI bundles, suites, matches, fights and scorecards with their data and engine versions (unofficial)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["leekwars", "postgresql", "lab"]
+categories = ["games", "database"]
+
+[dependencies]
+postgres.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
