@@ -14,7 +14,9 @@
 //! - [`search`]: MAP-Elites over behaviour descriptors ([`descriptor`]), resumable, with a
 //!   sequential confirmation of the top builds against the starting build;
 //! - [`counter`]: counter-picking — which of my loadouts against which opponent archetype;
-//! - [`alter`]: component alterations (vitamins, alloys, boosters) and their planning;
+//! - [`alter`]: component alterations (vitamins, alloys, boosters): rules and an upper bound;
+//! - [`forge`]: alteration attempts, their odds (server previews, fitted model) and expected
+//!   value, and a sequenced plan;
 //! - [`avail`]: what an account can equip and at what cost (inventory, stock, crafting,
 //!   purchases, restat potions), checked for all its leeks at once;
 //! - [`plan`]: a leek's changes under its account's means: a constrained local search and the
@@ -28,6 +30,7 @@ pub mod avail;
 pub mod counter;
 pub mod descriptor;
 pub mod eval;
+pub mod forge;
 pub mod generate;
 pub mod import;
 pub mod items;

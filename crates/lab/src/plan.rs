@@ -91,6 +91,11 @@ pub enum PlanAction {
         #[command(flatten)]
         data: DataArg,
     },
+    /// Forge plan for an account: alteration attempts on the worn components of its leeks,
+    /// valued by expected pool Elo with the server's preview odds (`component/alteration-preview`
+    /// responses read from `--previews`), sequenced under one stock of alteration items.
+    /// `--candidates-out` writes the first attempts worth previewing.
+    Forge(Box<ForgeArgs>),
     /// Constrained local search for one leek of an account: unspent capital, items the
     /// account has or can get, and capital moves with `--restat`.
     Improve(Box<ImproveArgs>),
@@ -236,6 +241,54 @@ pub struct TestArgs {
     label: String,
     #[command(flatten)]
     run: RunArgs,
+}
+
+#[derive(Args)]
+pub struct ForgeArgs {
+    /// The account file.
+    account: PathBuf,
+    /// Only these leeks (default: all).
+    #[arg(long)]
+    leek: Vec<String>,
+    /// Preview responses (JSON lines: `leek`, `slot`, `recipe`, `delta`, `response`).
+    #[arg(long)]
+    previews: Option<PathBuf>,
+    /// Write the first attempts worth previewing here (JSON lines).
+    #[arg(long)]
+    candidates_out: Option<PathBuf>,
+    /// Write the plan here (JSON).
+    #[arg(long)]
+    out: Option<PathBuf>,
+    /// Pool Elo per point by leek and stat (`{"<leek>": {"strength": 0.2, …}}`); default:
+    /// the damage-profile heuristic times `--elo-per-unit`.
+    #[arg(long)]
+    values: Option<PathBuf>,
+    /// Pool Elo of one heuristic unit (one point of the damage stat).
+    #[arg(long, default_value_t = 1.0)]
+    elo_per_unit: f64,
+    /// Highest break probability of a proposed try.
+    #[arg(long, default_value_t = 0.02)]
+    max_break: f64,
+    /// Tries budgeted per attempt.
+    #[arg(long, default_value_t = 3)]
+    max_tries: u32,
+    /// Attempts in a row on one component.
+    #[arg(long, default_value_t = 2)]
+    chain: u32,
+    /// Habs worth one pool Elo.
+    #[arg(long, default_value_t = 100_000.0)]
+    habs_per_elo: f64,
+    /// Pool Elo one alteration item is worth.
+    #[arg(long, default_value_t = 0.0)]
+    item_elo: f64,
+    /// Charge a break removes, as a multiple of the attempt's power.
+    #[arg(long, default_value_t = 1.0)]
+    break_charge: f64,
+    /// Odds model (JSON; default: the fitted one).
+    #[arg(long)]
+    model: Option<PathBuf>,
+    #[command(flatten)]
+    data: DataArg,
 }
 
 /// An account file.
@@ -469,6 +522,7 @@ pub fn plan(action: PlanAction, db: Option<&str>, json: bool) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&out)?);
             Ok(())
         }
+        PlanAction::Forge(args) => forge(*args),
         PlanAction::Improve(args) => improve(*args, &mut super::connect(db)?, json),
         PlanAction::Test(args) => test(*args, &mut super::connect(db)?, json),
     }
@@ -770,6 +824,234 @@ fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             eval.fights()
         );
     }
+    Ok(())
+}
+
+/// One preview line of `lab plan forge --previews`.
+#[derive(Deserialize)]
+struct PreviewLine {
+    leek: String,
+    slot: usize,
+    #[serde(default)]
+    delta: std::collections::BTreeMap<leekwars_data::Stat, i32>,
+    recipe: lab_loadout::forge::Recipe,
+    response: Value,
+}
+
+fn forge(args: ForgeArgs) -> Result<()> {
+    /// Candidates with a score, best first once sorted.
+    type Ranked = Vec<(f64, lab_loadout::forge::Attempt)>;
+    use lab_loadout::forge::{self, ForgeLeek, ForgeParams, ForgeSetup, OddsModel, Preview};
+    use leekwars_data::Stat;
+    use std::collections::BTreeMap;
+    let items = Items::load(&data_path(args.data.data.as_deref())?)?;
+    let acc = read_account(&args.account, &items)?;
+    let rules = lab_loadout::alter::Rules::of(&items).context("no alteration rules")?;
+    let model: OddsModel = match &args.model {
+        Some(p) => serde_json::from_str(&std::fs::read_to_string(p)?)?,
+        None => OddsModel::default(),
+    };
+    let chosen: Vec<&LeekChange> = acc
+        .leeks
+        .iter()
+        .filter(|l| args.leek.is_empty() || args.leek.contains(&l.name))
+        .collect();
+    let custom: BTreeMap<String, BTreeMap<Stat, f64>> = match &args.values {
+        Some(p) => serde_json::from_str(&std::fs::read_to_string(p)?)?,
+        None => BTreeMap::new(),
+    };
+    let values: Vec<Box<dyn Fn(Stat) -> f64>> = chosen
+        .iter()
+        .map(|l| -> Box<dyn Fn(Stat) -> f64> {
+            match custom.get(&l.name) {
+                Some(m) => {
+                    let m = m.clone();
+                    Box::new(move |s| m.get(&s).copied().unwrap_or(0.0))
+                }
+                None => {
+                    let profile = plan::Profile::of(&l.target, &items);
+                    let k = args.elo_per_unit;
+                    Box::new(move |s| k * alteration_value(s, profile))
+                }
+            }
+        })
+        .collect();
+    let leeks: Vec<ForgeLeek<'_>> = chosen
+        .iter()
+        .zip(&values)
+        .map(|(l, v)| ForgeLeek {
+            name: l.name.clone(),
+            loadout: &l.target,
+            per_point: v.as_ref(),
+        })
+        .collect();
+    // Previews, keyed by (leek, slot, recipe); only those made on the slot's current delta.
+    let mut previews: BTreeMap<(String, usize, lab_loadout::forge::Recipe), Preview> =
+        BTreeMap::new();
+    let mut stale = 0;
+    if let Some(p) = &args.previews {
+        for line in std::fs::read_to_string(p)?.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let e: PreviewLine = serde_json::from_str(line).context("preview line")?;
+            let Some(l) = leeks.iter().find(|l| l.name == e.leek) else {
+                continue;
+            };
+            let Some(slot) = l.loadout.components.get(e.slot) else {
+                continue;
+            };
+            if slot.delta != e.delta {
+                stale += 1;
+                continue;
+            }
+            if let Ok(pv) = serde_json::from_value::<Preview>(e.response) {
+                previews.insert((e.leek, e.slot, e.recipe), pv);
+            }
+        }
+    }
+    let lookup = |leek: &str, slot: usize, a: &forge::Attempt| {
+        previews
+            .get(&(leek.to_string(), slot, a.recipe.clone()))
+            .filter(|p| p.disagreement(a).is_none())
+            .map(Preview::odds)
+    };
+    let owned: BTreeMap<i32, u32> = acc
+        .inventory
+        .items
+        .iter()
+        .filter(|(id, _)| {
+            items
+                .data()
+                .alterations
+                .iter()
+                .any(|a| i32::from(a.item.raw()) == **id)
+        })
+        .map(|(&k, &v)| (k, v))
+        .collect();
+    let item_elo = args.item_elo;
+    let item_cost = move |_: i32| item_elo;
+    let setup = ForgeSetup {
+        items: &items,
+        rules: &rules,
+        model: &model,
+        habs_per_elo: args.habs_per_elo,
+        item_elo: &item_cost,
+        break_charge: args.break_charge,
+        params: ForgeParams {
+            max_break: args.max_break,
+            max_tries: args.max_tries,
+            chain: args.chain,
+            ..ForgeParams::default()
+        },
+    };
+    if let Some(path) = &args.candidates_out {
+        // First attempts worth previewing: per slot and stat, the 3 best by model expected
+        // Elo per try among those the model prices (break under the cap, positive), and the 3
+        // largest gains beyond the model (several stats are never proposed; indivisible stats
+        // and charges beyond 25 % need the instance's metabolism).
+        let mut out = String::new();
+        for l in &leeks {
+            for (si, slot) in l.loadout.components.iter().enumerate() {
+                let mut stats: BTreeMap<Stat, i32> =
+                    items.component_stats(slot.item).iter().copied().collect();
+                for (s, p) in &slot.delta {
+                    *stats.entry(*s).or_insert(0) += p;
+                }
+                let v = forge::Valuation {
+                    per_point: l.per_point,
+                    habs_per_elo: args.habs_per_elo,
+                    item_elo: &item_cost,
+                    break_charge: args.break_charge,
+                };
+                let mut by_stat: BTreeMap<Stat, (Ranked, Ranked)> = BTreeMap::new();
+                for a in forge::candidates(&items, &rules, slot.item, &slot.delta, &owned) {
+                    let Some((&stat, _)) = a.gains.iter().next() else {
+                        continue;
+                    };
+                    let e = by_stat.entry(stat).or_default();
+                    match model.predict(&a) {
+                        Some(o) => {
+                            let tv = forge::try_value(&a, &o, &stats, &rules, &v);
+                            if o.breakage <= args.max_break && tv.expected > 0.0 {
+                                e.0.push((tv.expected, a));
+                            }
+                        }
+                        None => {
+                            let gain: f64 = a
+                                .gains
+                                .iter()
+                                .map(|(s, &p)| f64::from(p) * (l.per_point)(*s))
+                                .sum();
+                            if gain > 0.0 {
+                                e.1.push((gain, a));
+                            }
+                        }
+                    }
+                }
+                for (_, (mut known, mut beyond)) in by_stat {
+                    known.sort_by(|x, y| y.0.total_cmp(&x.0));
+                    beyond.sort_by(|x, y| y.0.total_cmp(&x.0));
+                    for (_, a) in known.into_iter().take(3).chain(beyond.into_iter().take(3)) {
+                        if previews.contains_key(&(l.name.clone(), si, a.recipe.clone())) {
+                            continue;
+                        }
+                        out.push_str(&serde_json::to_string(&json!({
+                            "leek": l.name, "slot": si, "component": slot.item,
+                            "component_name": items.component(slot.item).map(|c| c.name.clone()),
+                            "delta": slot.delta, "recipe": a.recipe, "gains": a.gains,
+                            "ratio_after": a.ratio_after(), "model": model.predict(&a),
+                        }))?);
+                        out.push('\n');
+                    }
+                }
+            }
+        }
+        std::fs::write(path, out)?;
+    }
+    let p = forge::plan_forge(&setup, &leeks, &owned, &lookup);
+    let report = json!({
+        "plan": p, "previews": previews.len(), "stale_previews": stale,
+        "params": setup.params, "habs_per_elo": args.habs_per_elo,
+        "break_charge": args.break_charge, "item_elo": args.item_elo,
+    });
+    if let Some(out) = &args.out {
+        std::fs::write(out, serde_json::to_string_pretty(&report)?)?;
+    }
+    for a in &p.attempts {
+        println!(
+            "{:>3}. {} slot {} {} step {}: {:?} → {:?}  success {:.1} % break {:.2} % ({:?})  \
+             {} tries, E[Elo] {:+.2}{}",
+            a.order,
+            a.leek,
+            a.slot,
+            a.component_name,
+            a.step,
+            a.attempt.recipe,
+            a.attempt.gains,
+            a.odds.success * 100.0,
+            a.odds.breakage * 100.0,
+            a.odds.source,
+            a.tries,
+            a.reach * a.repeated.expected,
+            if a.preview_first {
+                "  (preview first)"
+            } else {
+                ""
+            }
+        );
+    }
+    for (l, e) in &p.expected_elo {
+        println!("{l}: expected {e:+.2} pool Elo");
+    }
+    println!(
+        "{} attempts, {:.0} habs expected, {} previews used ({} stale), {} slots left alone",
+        p.attempts.len(),
+        p.expected_habs,
+        previews.len(),
+        stale,
+        p.rejected.len()
+    );
     Ok(())
 }
 

@@ -113,12 +113,15 @@ lab plan check ACCOUNT.toml [--market LISTING] [--habs-per-crystal N] [--no-craf
 lab plan profile ACCOUNT.toml --leek NAME --profile strength|magic|science|hybrid [--restat]
                  [--keep-items] [--unspent-to STAT] [--out FILE]
 lab plan alter ACCOUNT.toml --out-dir DIR [--leek NAME…]
+lab plan forge ACCOUNT.toml [--previews FILE] [--candidates-out FILE] [--out FILE] [--max-break 0.02]
+               [--max-tries 3] [--chain 2] [--values FILE | --elo-per-unit X] [--habs-per-elo N]
 lab plan improve ACCOUNT.toml --leek NAME --ai A [--opponent-ai B] --pool SUITE [--restat] [--out FILE]
 lab plan test --ai A [--opponent-ai B] --pool SUITE --base NOW --candidate NEW [--elo0 0 --elo1 20]
 ```
 
 What an account owns and can get (stock, crafts, purchases, singletons, restat potions), the
-feasibility of a proposal for all its leeks, damage-profile builds, a constrained local search,
+feasibility of a proposal for all its leeks, damage-profile builds, forge attempts valued with
+the server's odds, a constrained local search,
 and the sequential pool test of a candidate against the worn loadout (stored as a `validate`
 run): [Planning under an account's means](plan.md).
 

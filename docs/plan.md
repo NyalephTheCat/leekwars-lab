@@ -50,18 +50,64 @@ only): an alteration of family *a* on a component of family *c* (`component_fami
 component id) adds `gains[stat][tier]` points, the tier given by `efficiency[a][c]` (×1, ×0.2,
 ×0.04 → tiers 0, 1, 2); TP, MP, cores and RAM only when the families match. The instance's
 **charge** Σ delta × `weights[stat]` (deficits a quarter) never exceeds the component's
-`capacity`. An attempt (`component/alter`, up to `max_items` = 8 alterations, one component)
-spends the items and round(L² × (1 + 2 × charge after / capacity)) habs (L the component's item
-level) whatever the outcome; it succeeds, fails or **breaks** (points removed) with a
-probability the server gives (`component/alteration-preview`, depending on the dose — the sum of
-the alterations' `number` — against the component's hidden "metabolism"). Alterations stay on
-the instance when it moves. Alteration items are neither sold nor crafted: only owned ones can
-be used.
+`capacity`. Alterations stay on the instance when it moves. Alteration items are neither sold
+nor crafted (recycling a component gives some back): only owned ones can be used.
 
 `lab plan alter ACCOUNT.toml --out-dir DIR [--leek NAME…]` shares the account's alteration items
 evenly between its leeks and spends each share greedily (value of the stat for the leek's
-damage profile per point of charge), assuming every attempt succeeds: an upper bound to test in
-fights before trying, with the attempts and habs it takes.
+damage profile per point of charge), assuming every attempt succeeds: an **upper bound** only.
+Plan real attempts with `lab plan forge`.
+
+## The forge
+
+`lab-loadout::forge` models one **attempt** (`component/alter`) and plans them.
+
+**Rules** (evidence: the official client's forge for the charge and the price; 2,391
+`component/alteration-preview` responses on 72 instances of 43 components, 2026-12-09):
+
+- an attempt takes 1 to `max_items` (8) alterations on one instance (`too_many_alterations`
+  beyond); an indivisible stat off its family is refused (`indivisible_wrong_family`); its
+  **power** is Σ points × weight and the charge after must not exceed the capacity
+  (`fits: false`); the preview's `power`, `dose` and `habs_cost` match the local computation on
+  every response (the habs round half up);
+- it costs round(L² × (1 + 2 × max(0, charge after / capacity))) habs, and the items and habs
+  are spent **whatever the outcome** (API documentation; the workshop history shows failed
+  attempts leaving the instance unchanged and the next one at the same odds);
+- it succeeds (all its points), fails (nothing changes) or **breaks**: points are removed from
+  the instance, spread over several stats and possibly below its base stats (the client's
+  "creusée" state, floor at minus the capacity); the component is not destroyed. How many points
+  a break removes is not published: the planner assumes the attempt's power (`--break-charge`);
+- **odds**: when the charge after is at most **25 % of the capacity**, the server's success and
+  break probabilities depend only on r = power / capacity, the stat's share s of the
+  component's base power (Σ |points| × weight; a stat the component is made of is easier), the
+  charge already on the instance and the number of stats — not on the dose, the instance or the
+  account (1,424 previews, none at 0). Success is capped at 0.95, which a **repair** (a stat
+  negative in the base, staying at most 0) always gets; break odds are a fixed multiple of failure
+  odds (logit break = −5.2945 + s − logit success). Beyond 25 %, success is **0** (and breaks rise
+  to about 1 %) unless the recipe's dose (Σ `number` × count) falls in the instance's hidden
+  "metabolism" window (`optimal_dose`, different on every instance: 101 of 962 previews beyond
+  25 % had a chance, the others 0 with 0.9–1.5 % break); inside it the same curve
+  continues (success about 0.5 at 28 %, 0.4 at 34 %; an indivisible stat at 40–80 % of the
+  capacity: 2–20 % success for 1.4–24 % break).
+
+`forge::OddsModel` fits the first regime on single-stat recipes: held-out (5-fold by instance)
+mean absolute error 0.002 on success (90th percentile 0.004), 0.00003 on break, and the same on
+547 later previews of the worn components it was not fitted on; recipes with
+several stats are lower (the shares do not add up) and are never proposed; its terms for a
+charged instance come from one instance only. The plan therefore takes every first attempt's
+odds from a **preview** of that attempt on that instance (`--previews`), and marks later
+attempts on the same instance (priced by the model) "preview first".
+
+`lab plan forge ACCOUNT.toml [--previews FILE] [--candidates-out FILE] [--out FILE]` builds the
+single-stat recipes the account's alteration items allow on each worn component, values one
+try as P(success) × Elo of the gain − P(break) × Elo of the points a break removes − items and
+habs (`--habs-per-elo`, `--item-elo`), and repeats it up to `--max-tries` (stopping at a success
+or a break). It proposes only tries with a break probability at most `--max-break` (2 %) and a
+positive expected value, greedily by expected Elo per item under one stock, each component
+moving to its state after a success (up to `--chain` attempts). Elo per point comes from
+`--values` or the damage-profile heuristic times `--elo-per-unit` (calibrate it with a pool test
+of the plan's gains). `--candidates-out` lists the first attempts worth previewing (model
+estimates and recipes beyond the model) for a script to preview.
 
 ## Damage profiles
 
@@ -119,7 +165,7 @@ against 3–5 % in real garden fights), which hides every difference between bui
 - Opponents are suite builds (final characteristics) driven by one AI, not their own AIs.
 - Item alterations stay with their component instance; a component moved to another leek
   keeps none.
-- Alteration plans assume every attempt succeeds (the success and break probabilities are
-  server-side); the real outcome can be lower.
+- `lab plan alter` assumes every attempt succeeds (an upper bound); `lab plan forge` uses the
+  server's previews, but the amount a break removes is an assumption.
 - The market listing is a snapshot: prices and the restat potion count must be refreshed before
   applying a plan.
