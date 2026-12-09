@@ -74,11 +74,22 @@ impl AiBundle {
                 }
             }
         }
+        Self::from_files(files, entry, version, strict, &dir.display().to_string())
+    }
+
+    /// A bundle of `files` (relative `/`-separated paths), with the version and strict flag
+    /// of [`AiBundle::from_dir`]. `origin` names where the files come from, for errors.
+    pub fn from_files(
+        files: BTreeMap<String, String>,
+        entry: &str,
+        version: Option<u8>,
+        strict: Option<bool>,
+        origin: &str,
+    ) -> Result<Self, Error> {
         let Some(main) = files.get(entry) else {
             return Err(Error::Invalid(format!(
-                "entry `{entry}` is not among the {} files of {}",
+                "entry `{entry}` is not among the {} files of {origin}",
                 files.len(),
-                dir.display()
             )));
         };
         let version = version.unwrap_or_else(|| pragma_version(main).unwrap_or(4));

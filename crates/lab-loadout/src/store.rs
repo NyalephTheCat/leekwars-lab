@@ -124,7 +124,7 @@ pub struct ScoreRow {
 }
 
 const RUN_SELECT: &str = "SELECT r.id, r.kind, r.ai_id, \
-     COALESCE((SELECT min(n.name) FROM ai_names n WHERE n.ai_id = r.ai_id), left(a.hash, 12)), \
+     lab_ai_label(r.ai_id), \
      r.suite_id, s.name, r.level, r.data_version_id, d.key, r.engine_version_id, e.key, \
      r.params, r.state, r.status, r.summary, r.started_at::text, r.finished_at::text \
      FROM loadout_runs r JOIN ais a ON a.id = r.ai_id JOIN suites s ON s.id = r.suite_id \

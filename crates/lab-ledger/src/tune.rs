@@ -155,7 +155,7 @@ pub struct TuneCandidate {
 }
 
 const RUN_SELECT: &str = "SELECT r.id, r.ai_id, \
-     COALESCE((SELECT min(n.name) FROM ai_names n WHERE n.ai_id = r.ai_id), left(a.hash, 12)), \
+     lab_ai_label(r.ai_id), \
      r.suite_id, s.name, r.method, r.params, r.config, r.opponents, d.key, e.key, r.ai_mode, \
      r.status, r.tuned_ai_id, r.tuned, r.confirm_match_id, r.verdict, r.error, \
      (SELECT count(*) FROM tune_iterations i WHERE i.run_id = r.id), \

@@ -11,11 +11,14 @@
 //! - [`data`]: game data snapshots and the engine version results are tagged with;
 //! - [`native`]: native AIs (`lab-search`, `native:<spec>`) as ledger pseudo-bundles, and
 //!   their fights;
+//! - [`gate`]: regression gates, a new version of an AI against its last accepted one on
+//!   several suites (B-030);
 //! - [`remote`]: the hook through which pairs are played by distributed workers (`lab-jobs`).
 //!
 //! The statistics and the reasons behind them: `docs/statistics.md`.
 
 pub mod data;
+pub mod gate;
 pub mod native;
 pub mod remote;
 pub mod report;
@@ -24,6 +27,7 @@ pub mod stats;
 pub mod suite;
 
 pub use data::{GameData, engine_version};
+pub use gate::{GateParams, GateReport, SuiteOutcome, SuiteResult};
 pub use remote::{PairsRequest, RemotePairs};
 pub use report::{Matrix, Scorecard, ScorecardRow, matrix, scorecard};
 pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode};

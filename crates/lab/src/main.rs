@@ -6,6 +6,7 @@ mod loadout;
 mod plan;
 mod print;
 mod tune;
+mod versions;
 
 use std::collections::BTreeMap;
 use std::io::IsTerminal;
@@ -91,6 +92,9 @@ enum Command {
         #[command(subcommand)]
         action: plan::PlanAction,
     },
+    /// Regression gate: a revision of a registered AI against its last accepted version on
+    /// each suite; accepted versions form its lineage (`--status`, `--accept`).
+    Gate(Box<versions::GateArgs>),
 }
 
 #[derive(Subcommand)]
@@ -128,6 +132,14 @@ enum AiAction {
     },
     /// List AIs.
     List,
+    /// Git repositories whose revisions are AIs: `<name>@<rev>` (`sprout@HEAD~3`, `sprout@v1`,
+    /// `sprout@worktree`, `sprout@accepted`).
+    Repo {
+        #[command(subcommand)]
+        action: versions::RepoAction,
+    },
+    /// Commits changing a registered AI's files, with their bundles, gates and matches.
+    Versions(versions::VersionsArgs),
 }
 
 #[derive(Subcommand)]
@@ -220,11 +232,11 @@ struct MatchArgs {
 struct ScorecardArgs {
     /// The AI.
     ai: String,
-    /// Opponents.
-    #[arg(long, num_args = 1.., required = true)]
+    /// Opponents (repeat, list, or separate with commas).
+    #[arg(long, num_args = 1.., required = true, value_delimiter = ',')]
     vs: Vec<String>,
     /// Suites (one per fight type, usually).
-    #[arg(long, num_args = 1.., required = true)]
+    #[arg(long, num_args = 1.., required = true, value_delimiter = ',')]
     suite: Vec<String>,
     /// Pairs per (suite, opponent).
     #[arg(long, default_value_t = 50)]
@@ -325,6 +337,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Worker(args) => jobs::worker(args, &conn_string(cli.db.as_deref())?, json),
         Command::Jobs { action } => jobs::jobs(action, &mut connect(cli.db.as_deref())?, json),
         Command::Plan { action } => plan::plan(action, cli.db.as_deref(), json),
+        Command::Gate(args) => versions::gate(*args, &mut connect(cli.db.as_deref())?, json),
     }
 }
 
@@ -445,6 +458,8 @@ fn ai(action: AiAction, ledger: &mut Ledger, json: bool) -> Result<()> {
                 print::ais(&ais);
             }
         }
+        AiAction::Repo { action } => versions::repo(action, ledger, json)?,
+        AiAction::Versions(args) => versions::versions(args, ledger, json)?,
     }
     Ok(())
 }
@@ -646,6 +661,7 @@ fn run_match(args: MatchArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             beta: args.beta,
         },
         two_sided: !args.one_sided,
+        mirror: None,
     });
     let options = MatchOptions {
         test,
@@ -735,7 +751,7 @@ fn scorecard(args: ScorecardArgs, ledger: &mut Ledger, json: bool) -> Result<()>
     } else {
         let data = load_data(args.run.data.as_deref())?;
         let mut arena = arena(ledger, &data, &args.run)?;
-        let a = arena.load_ai(&args.ai)?;
+        let a = arena.load_ai(&format!("#{}", ai.id))?;
         let mut ids = Vec::new();
         for s in &suites {
             let (suite_rec, suite) = arena.load_suite(&format!("#{}", s.id))?;

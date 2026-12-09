@@ -478,8 +478,8 @@ impl Ledger {
         let (ids, m, states) = filter.params();
         let sql = format!(
             "SELECT j.id, j.kind, j.match_id,
-                 COALESCE((SELECT min(n.name) FROM ai_names n WHERE n.ai_id = j.ai_a), left(a.hash, 12)),
-                 COALESCE((SELECT min(n.name) FROM ai_names n WHERE n.ai_id = j.ai_b), left(b.hash, 12)),
+                 lab_ai_label(j.ai_a),
+                 lab_ai_label(j.ai_b),
                  s.name, j.first_pair, j.pairs, j.ai_mode, d.key, e.key, j.priority, j.state,
                  j.attempts, j.max_attempts, w.name || '#' || w.id,
                  CASE WHEN j.state = 'running'

@@ -5,6 +5,7 @@
 - [Command line](cli.md)
 - [Suites](suites.md)
 - [Statistics](statistics.md)
+- [Versions and gates](versions.md)
 - [Ledger](ledger.md)
 - [Loadouts](loadout.md)
 - [Planning under an account's means](plan.md)

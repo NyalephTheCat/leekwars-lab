@@ -21,13 +21,23 @@ text, or JSON with `--json`. The ledger is the user-level cluster unless `--db` 
 ```sh
 lab ai add <folder> [--entry main.ls] [--name N] [--version 4] [--strict true]
 lab ai list
+lab ai repo add <name> <path> [--entry main.ls] [--include '**/*.ls'] [--version 4] [--strict true]
+lab ai repo list
+lab ai repo remove <name>
+lab ai versions <name> [--from HEAD] [--limit 30] [--bundle]
 lab suite add <file.toml> [--private $LEEKWARS_PRIVATE]
 lab suite list
 lab suite show <suite>
 ```
 
-AIs are referenced by name, hash prefix (6+ hex digits) or `#id`; suites by name (latest
-version), hash prefix or `#id`.
+AIs are referenced by name, hash prefix (6+ hex digits) or `#id`, or as a git revision:
+`<repo>@<rev>` for a repository registered with `lab ai repo add` (`sprout@HEAD`,
+`sprout@HEAD~3`, `sprout@v1`, `sprout@a1b2c3d`, `sprout@worktree` for uncommitted files,
+`sprout@accepted` for the gate's last accepted version) or `git:<path>@<rev>` for any
+repository. The revision's files are read with git (no checkout) and stored as a bundle on first
+use; commits with the same AI files share it. `ai versions` lists the commits changing the AI's
+files with their bundles, gates and matches. Details: [Versions and gates](versions.md).
+Suites are referenced by name (latest version), hash prefix or `#id`.
 
 ## Running fights
 
@@ -66,9 +76,26 @@ lab scorecard <A> --vs <B> [<C>…] --suite S1 [S2…] [--pairs 50] [--from-ledg
 lab matrix <A> <B> [<C>…] --suite S [--pairs 50] [--from-ledger [--allow-mixed]]
 ```
 
-`scorecard` plays `--pairs` pairs per (suite, opponent) — or, with `--from-ledger`, reads the
+`--vs` and `--suite` take several values, repeated or comma-separated
+(`--vs sprout@v1,verdant`). `scorecard` plays `--pairs` pairs per (suite, opponent) — or, with `--from-ledger`, reads the
 fights already stored — and prints and stores the scorecard. `matrix` plays every couple of AIs
 and prints the score matrix with Bradley–Terry ratings.
+
+## Regression gate
+
+```sh
+lab gate <name> --suites S1,S2,… [--rev HEAD] [--elo0 -5 --elo1 5] [--alpha 0.05 --beta 0.05]
+         [--max-fights 20000] [fight options]
+lab gate <name> --accept [--rev HEAD] [--note TEXT]
+lab gate <name> --status [--limit 10]
+```
+
+Plays revision `--rev` of a registered AI against its last accepted version, one sequential
+match per suite (better by `elo1`, worse by `−elo0`, or neutral); accepts it when no suite is
+worse and it is better on one suite or overall, and records it in the AI's accepted lineage with
+the gate's matches. Exit code 0 accepted (or unchanged), 2 rejected, 3 inconclusive or
+cancelled. `--accept` sets a baseline by hand; `--status` shows the lineage and recent gates.
+Rules and defaults: [Versions and gates](versions.md).
 
 ## Results
 

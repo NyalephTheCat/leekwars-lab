@@ -199,6 +199,7 @@ fn start(a: StartArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
                 beta: a.beta,
             },
             two_sided: true,
+            mirror: None,
         },
         max_pairs: a.confirm_fights / 2,
     });

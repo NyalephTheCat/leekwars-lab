@@ -265,6 +265,11 @@ pub struct TestParams {
     /// Also test the mirror hypotheses (−`elo0` against −`elo1`): decides which AI is
     /// stronger instead of only whether A is.
     pub two_sided: bool,
+    /// The mirror test when it is not the negation of `sprt` (`None`: H0 −`elo0` against
+    /// H1 −`elo1`), for asymmetric bounds: a regression gate tests "better by 5" with `sprt`
+    /// (0 against +5) and "worse by 3" with `Sprt { elo0: 0, elo1: -3, .. }` here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror: Option<Sprt>,
 }
 
 impl Default for TestParams {
@@ -277,6 +282,7 @@ impl Default for TestParams {
                 beta: 0.05,
             },
             two_sided: true,
+            mirror: None,
         }
     }
 }
@@ -307,11 +313,11 @@ impl SequentialTest {
     }
 
     fn mirror(&self) -> Sprt {
-        Sprt {
+        self.params.mirror.unwrap_or(Sprt {
             elo0: -self.params.sprt.elo0,
             elo1: -self.params.sprt.elo1,
             ..self.params.sprt
-        }
+        })
     }
 
     /// Adds a pair (A's points over it, 0 to 2) and returns the verdict once known.

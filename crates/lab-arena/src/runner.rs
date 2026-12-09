@@ -299,6 +299,11 @@ impl<'a> Arena<'a> {
         &self.mode
     }
 
+    /// The game data fights are played with.
+    pub fn data(&self) -> &GameData {
+        self.data
+    }
+
     /// Loads an AI from the ledger and checks that it compiles.
     /// `native:<spec>` names a native AI (`lab-search`), recorded as a pseudo-bundle.
     pub fn load_ai(&mut self, reference: &str) -> Result<LoadedAi, Error> {

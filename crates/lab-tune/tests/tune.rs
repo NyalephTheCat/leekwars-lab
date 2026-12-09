@@ -56,6 +56,7 @@ fn setup() -> TuneSetup {
                     beta: 0.05,
                 },
                 two_sided: true,
+                mirror: None,
             },
             max_pairs: 400,
         }),

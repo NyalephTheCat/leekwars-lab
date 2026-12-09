@@ -64,6 +64,19 @@ its parameters (both loadouts, opponent AI, test bounds) and summary (verdict, p
 with its interval, scores), both builds' scores in `loadout_scores` (generation −1)
 ([Planning under an account's means](plan.md)).
 
+### Versions and gates (migration 6)
+
+| Table | Content |
+|---|---|
+| `ai_repos` | git repositories registered under a name: path (top of the working tree), AI root inside it, entry, include patterns, LeekScript version and strict mode (null: the entry's pragmas) |
+| `ai_sources` | where bundles read from git come from: (bundle, repository path, commit) with the registered name, root, whether the files are uncommitted working-tree files, commit date and subject; a bundle has one row per commit with its files |
+| `gates` | regression gates: lineage name, candidate (revision and commit) and baseline bundles, suites, rules and versions (JSON), status (`running`, `accepted`, `rejected`, `inconclusive`, `unchanged`, `cancelled`, `failed`), matches, per-suite results |
+| `ai_accepted` | the accepted versions of a lineage, in order: bundle, commit, the gate and its matches (none when set by hand), note |
+
+`lab_ai_label(id)` gives an AI's display label (first name, else `<repo>@<short commit>` of its
+oldest source, else the hash's first 12 digits); listings of matches, jobs, tuning and loadout
+runs use it ([Versions and gates](versions.md)).
+
 ## AI bundles
 
 `lab ai add <folder>` stores **every file** of the folder (hidden files skipped) with the entry

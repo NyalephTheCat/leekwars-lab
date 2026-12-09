@@ -76,6 +76,7 @@ pub fn ai_from_source(
         files: i64::try_from(bundle.files.len()).unwrap_or(i64::MAX),
         size: i64::try_from(size).unwrap_or(i64::MAX),
         created_at: String::new(),
+        source: None,
     };
     Ok(LoadedAi { record, ai, source })
 }

@@ -836,6 +836,7 @@ fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
                 beta: args.beta,
             },
             two_sided: !args.one_sided,
+            mirror: None,
         },
         max_pairs: args.max_pairs,
         round: 4 * eval.threads().max(4) as u32,

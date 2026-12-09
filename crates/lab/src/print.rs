@@ -22,7 +22,7 @@ pub fn ais(ais: &[AiRecord]) {
             "{:<5} {:<20} {:<16} {:<14} {:>5} {:>8}  {}",
             format!("#{}", a.id),
             if a.names.is_empty() {
-                "-".to_owned()
+                a.source.clone().unwrap_or_else(|| "-".to_owned())
             } else {
                 a.names.join(",")
             },

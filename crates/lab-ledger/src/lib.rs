@@ -7,6 +7,9 @@
 //! - [`AiBundle`]: an AI frozen as its files, addressed by [`AiBundle::hash`];
 //! - [`cluster`]: the user-level cluster of D-038 and throwaway clusters for tests;
 //! - [`jobs`]: the queue of distributed fight jobs, their leases and workers (`lab-jobs`);
+//! - [`git`] and [`lineage`]: AIs read from any revision of a git repository
+//!   (`sprout@HEAD~3`, `git:<path>@<rev>`), registered repositories, regression gates and
+//!   the accepted versions of an AI;
 //! - **versions**: [`Ledger::fights`] refuses to return fights of several (data, engine)
 //!   version pairs together unless [`Versions::AllowMixed`] is passed (B-005).
 //!
@@ -14,7 +17,9 @@
 
 pub mod bundle;
 pub mod cluster;
+pub mod git;
 pub mod jobs;
+pub mod lineage;
 pub mod tune;
 
 use std::collections::BTreeMap;
@@ -25,10 +30,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use bundle::{AiBundle, sha256_hex};
+pub use git::{Commit, GitRef, RepoConfig, Revision};
 pub use jobs::{
     ClaimedJob, JobCount, JobFilter, JobProgress, JobRecord, JobState, Lease, NewJob, NewWorker,
     WorkerRecord,
 };
+pub use lineage::{AcceptedRecord, AiSourceRecord, GateRecord, GateStatus, NewGate};
 pub use tune::{NewTuneRun, TuneCandidate, TuneIteration, TuneRunRecord, TuneStatus};
 
 /// Embedded migrations: (version, name, SQL), applied in order.
@@ -41,6 +48,11 @@ pub const MIGRATIONS: &[(i32, &str, &str)] = &[
         5,
         "loadout_validate",
         include_str!("../migrations/0005_loadout_validate.sql"),
+    ),
+    (
+        6,
+        "git_versions",
+        include_str!("../migrations/0006_git_versions.sql"),
     ),
 ];
 
@@ -201,14 +213,19 @@ pub struct AiRecord {
     pub size: i64,
     /// When it was added.
     pub created_at: String,
+    /// For a bundle read from git, `<repo>@<short commit>` of its oldest commit (`+dirty` for
+    /// working-tree files).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 impl AiRecord {
-    /// Its first name, else the hash's first 12 digits.
+    /// Its first name, else its git source, else the hash's first 12 digits.
     pub fn label(&self) -> String {
         self.names
             .first()
             .cloned()
+            .or_else(|| self.source.clone())
             .unwrap_or_else(|| self.hash[..12].to_owned())
     }
 }
@@ -470,11 +487,15 @@ const AI_SELECT: &str = "SELECT a.id, a.hash, a.entry, a.ls_version, a.strict, \
      COALESCE((SELECT array_agg(n.name ORDER BY n.name) FROM ai_names n WHERE n.ai_id = a.id), '{}'), \
      (SELECT count(*) FROM ai_files f WHERE f.ai_id = a.id), \
      COALESCE((SELECT sum(b.size) FROM ai_files f JOIN blobs b ON b.hash = f.blob_hash WHERE f.ai_id = a.id), 0)::bigint, \
-     a.created_at::text FROM ais a";
+     a.created_at::text, \
+     (SELECT COALESCE(s.repo, regexp_replace(s.repo_path, '^.*/', '')) || '@' || left(s.commit_hash, 7) \
+        || CASE WHEN s.dirty THEN '+dirty' ELSE '' END FROM ai_sources s WHERE s.ai_id = a.id \
+        ORDER BY s.dirty, s.committed_at NULLS LAST, s.recorded_at LIMIT 1) \
+     FROM ais a";
 
 const MATCH_SELECT: &str = "SELECT m.id, m.kind, m.ai_a, m.ai_b, \
-     COALESCE((SELECT min(n.name) FROM ai_names n WHERE n.ai_id = m.ai_a), left(a.hash, 12)), \
-     COALESCE((SELECT min(n.name) FROM ai_names n WHERE n.ai_id = m.ai_b), left(b.hash, 12)), \
+     lab_ai_label(m.ai_a), \
+     lab_ai_label(m.ai_b), \
      s.name, m.suite_id, d.key, e.key, m.ai_mode, m.threads, m.params, m.status, m.verdict, \
      m.summary, (SELECT count(*) FROM fights f WHERE f.match_id = m.id), m.started_at::text, \
      m.finished_at::text \
@@ -493,6 +514,7 @@ fn ai_record(row: &postgres::Row) -> AiRecord {
         files: row.get(6),
         size: row.get(7),
         created_at: row.get(8),
+        source: row.get(9),
     }
 }
 
@@ -658,8 +680,13 @@ impl Ledger {
         Ok(ai_record(&row))
     }
 
-    /// An AI by name, by hash prefix (6+ hex digits) or by `#id`.
+    /// An AI by name, by hash prefix (6+ hex digits), by `#id`, or read from git:
+    /// `<repo>@<rev>` (a registered repository) or `git:<path>@<rev>` — the revision's files
+    /// are bundled and stored on first use ([`Ledger::resolve_git`]).
     pub fn ai(&mut self, reference: &str) -> Result<AiRecord, Error> {
+        if let Some(r) = GitRef::parse(reference)? {
+            return Ok(self.resolve_git(&r)?.0);
+        }
         if let Some(id) = reference.strip_prefix('#').and_then(|s| s.parse().ok()) {
             return self.ai_by_id(id);
         }

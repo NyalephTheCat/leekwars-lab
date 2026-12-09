@@ -266,3 +266,49 @@ reuses the solo test's draws and statistics unchanged (a one-leek side is the so
 fight for fight). Rejected: farmer and team suites of leeks drawn one by one (random teams of
 unrelated leeks do not look like real matchmaking), scoring a leek inside its team by its own
 damage or survival (the team's result is what the player gets).
+
+## B-029 — Git revisions are AIs, read without a checkout, bundled by their AI files · 2026-12-09
+
+`<repo>@<rev>` (a repository registered in the ledger) and `git:<path>@<rev>` name AIs wherever a
+name is accepted: `Ledger::ai` resolves them, so every command gets them without change. A
+revision is read with `git log -1`, `git ls-tree` and one `git cat-file --batch` (the `git`
+command, `--end-of-options` before user revisions); the user's working tree and index are never
+touched, so another process may read `sprout@HEAD~3` while the owner edits. `worktree` reads
+the files on disk (tracked and untracked, minus ignored). The AI's files are those under its root
+matching include patterns (default `**/*.ls`) plus the entry: documentation, notes, tools and
+suites in the same repository do not make a new AI, so commits with the same AI files share one
+content-addressed bundle (B-003) and its results. The bundle is unchanged in form; where it comes
+from is extra rows (`ai_sources`: repository, commit, date, subject, dirty), and unnamed bundles
+are labelled `<repo>@<oldest commit>`. Registrations live in the ledger (`ai_repos`) so every
+machine reaching it resolves the same names. Rejected: `git archive` or a checkout into a
+temporary folder (slower, a second copy, and a checkout touches the repository's state); the
+`gix` crate (a large dependency for three plumbing commands); bundling every file of the
+repository (a README edit would make a new AI and split its results); following `include`s from
+the entry (LeekScript include resolution belongs to the toolchain, and patterns are explicit).
+
+## B-030 — The regression gate: no suite worse, better somewhere or overall · 2026-12-09
+
+`lab gate <name>` plays the candidate against the lineage's last accepted version, one sequential
+match per suite, each with two tests on the same pairs: gain (H0 0 against H1 `elo1`, default
++5) and regression (H0 0 against H1 `elo0`, default −5), α = β = 5 %. Accepted when no suite is
+worse, every suite decided, and it is better on one suite or overall (the 95 % interval of the
+pooled Elo difference above 0); rejected at the first worse suite (later suites are not played)
+or when neutral everywhere; inconclusive when a suite hits its fight limit. Two one-sided tests
+around 0 rather than one test between −5 and +5: a candidate exactly as strong as the baseline on
+one suite and better on another would fail the single test half the time; here it is found
+neutral there (≈ 90 %) and accepted. Rejected: a fixed number of pairs per suite (slow when
+versions differ a lot, blind when they differ little), Bonferroni-corrected error rates per
+suite (the gate is a filter for regressions, not a claim of gain; a rejected change can always be
+accepted by hand). Exit codes (0, 2, 3) make it a CI step.
+
+## B-031 — Lineages are append-only rows, gates are kept whatever their outcome · 2026-12-09
+
+The accepted versions of an AI are rows of `ai_accepted` in order (bundle, commit, gate, matches,
+note); the baseline is the last one, `<name>@accepted` names it, and `--accept` appends one by
+hand. Every gate is a `gates` row with its rules, versions, matches and per-suite results,
+including rejected, inconclusive and unchanged ones, so `lab ai versions` and `--status` can show
+what each commit went through. Rejected: a movable name for the accepted version (`ai_names` is
+the folder-name mechanism and its history does not say why a version moved), storing the
+lineage in a config file (other machines reaching the ledger would not see it). Migration 6 only
+adds tables and the `lab_ai_label` function; older binaries keep working on a migrated ledger.
+

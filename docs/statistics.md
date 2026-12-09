@@ -50,6 +50,10 @@ also runs the mirror test (H0 `−elo0` against H1 `−elo1`) and concludes:
 
 Each test stops at its first crossing. `--one-sided` runs the classic test alone.
 
+The mirror test may also have its own bounds (`TestParams::mirror`): the regression gate tests
+"better by `elo1`" (H0 0 against H1 +5) and "worse by `−elo0`" (H0 0 against H1 −5) on the same
+pairs ([Versions and gates](versions.md)).
+
 **Deterministic stopping.** Pairs are played in rounds over the thread pool, but they are fed to
 the test in index order and the match is cut at the pair that decides: the verdict, the number
 of fights and the stored fights do not depend on the thread count or the round size.
