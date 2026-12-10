@@ -6,7 +6,7 @@ use std::path::Path;
 
 use lab_arena::runner::a_points;
 use lab_arena::stats::TestParams;
-use lab_arena::{Arena, GameData, MatchOptions, Mode, SuiteFile, Verdict};
+use lab_arena::{Arena, Cores, GameData, MatchOptions, Mode, SuiteFile, Verdict};
 use lab_ledger::cluster::TempCluster;
 use lab_ledger::{AiBundle, FightQuery, Ledger, MatchStatus, Versions};
 use leekwars_batch::Cancel;
@@ -234,4 +234,80 @@ fn profile_of_an_ai() {
     };
     let r = arena.profile(&a, &b, &suite, &options).unwrap();
     assert_eq!((r.leeks, r.total_ops), (0, 0));
+}
+
+#[test]
+fn cores_overrides_follow_each_ai() {
+    let Some(pg) = TempCluster::or_skip("cores_overrides_follow_each_ai") else {
+        return;
+    };
+    let mut ledger = Ledger::connect(&pg.conn_string()).unwrap();
+    // Spends 1.5 M operations a turn when its budget allows, runs out otherwise.
+    add_ai(
+        &mut ledger,
+        "burner",
+        "var n = 0\nwhile (getOperations() < 1500000) { n++ }\n",
+    );
+    let suite = SuiteFile::from_toml(SUITE).unwrap().resolve(None).unwrap();
+    ledger
+        .put_suite(&suite.name, &suite.hash(), "solo", &suite.to_json(), None)
+        .unwrap();
+    let data = data();
+    let mut arena = Arena::new(&mut ledger, &data, 2, Mode::Jit, Cancel::new()).unwrap();
+    // The same AI on both sides, told apart by its cores only.
+    let a = arena.load_ai("burner").unwrap();
+    let b = arena.load_ai("burner").unwrap();
+    let (rec, suite) = arena.load_suite("test-duel").unwrap();
+    let options = MatchOptions {
+        test: None,
+        max_pairs: 2,
+        round: 2,
+        cores: Cores {
+            a: Some(3),
+            b: Some(1),
+        },
+    };
+    let report = arena
+        .run_match(&a, &b, &rec, &suite, &options, &mut |_| {})
+        .unwrap();
+    assert_eq!(report.cores, options.cores);
+    // B runs out of its 1 M operations every turn (an error each), A never does.
+    assert!(report.a_max_ops >= 1_500_000, "{report:?}");
+    assert!(report.b_max_ops < 1_100_000, "{report:?}");
+    assert_eq!(report.a_errors, 0);
+    assert_eq!(
+        report.b_errors as f64,
+        report.avg_turns * report.fights as f64
+    );
+    let m = arena.ledger().match_by_id(report.match_id).unwrap();
+    assert_eq!(m.params["cores"], serde_json::json!({"a": 3, "b": 1}));
+    // Both sides of every pair: A's leek spends more whichever side it plays.
+    let fights = arena
+        .ledger()
+        .fights(
+            &FightQuery {
+                match_ids: Some(vec![report.match_id]),
+                ..Default::default()
+            },
+            Versions::Strict,
+        )
+        .unwrap();
+    assert_eq!(fights.len(), 4);
+    for f in &fights {
+        let (a_side, b_side) = if f.fight.swapped { (1, 0) } else { (0, 1) };
+        assert!(f.fight.max_ops[a_side] >= 1_500_000, "{f:?}");
+        assert!(f.fight.max_ops[b_side] < 1_100_000, "{f:?}");
+    }
+    // Ledger-wide queries leave the match out.
+    let all = arena
+        .ledger()
+        .fights(
+            &FightQuery {
+                ai: Some(a.record.id),
+                ..Default::default()
+            },
+            Versions::Strict,
+        )
+        .unwrap();
+    assert!(all.is_empty());
 }

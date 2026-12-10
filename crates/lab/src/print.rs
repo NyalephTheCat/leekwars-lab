@@ -139,8 +139,20 @@ pub fn match_report(r: &MatchReport) {
         );
     }
     println!(
-        "  {:.1} turns/fight · ops/turn {} {:.0}, {} {:.0} · errors {} {}, {} {}",
-        r.avg_turns, r.a, r.a_ops_per_turn, r.b, r.b_ops_per_turn, r.a, r.a_errors, r.b, r.b_errors
+        "  {:.1} turns/fight · ops/turn {} {:.0}, {} {:.0} · max ops {} {}, {} {} · errors {} {}, {} {}",
+        r.avg_turns,
+        r.a,
+        r.a_ops_per_turn,
+        r.b,
+        r.b_ops_per_turn,
+        r.a,
+        r.a_max_ops,
+        r.b,
+        r.b_max_ops,
+        r.a,
+        r.a_errors,
+        r.b,
+        r.b_errors
     );
     println!(
         "  {:.1} s · {:.1} fights/s · {} · {} · data {} · engine {}",

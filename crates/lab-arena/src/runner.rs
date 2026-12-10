@@ -152,6 +152,12 @@ pub struct MatchReport {
     pub a_ops_per_turn: f64,
     /// B's mean operations per AI run.
     pub b_ops_per_turn: f64,
+    /// A's most operations in one AI run.
+    #[serde(default)]
+    pub a_max_ops: i64,
+    /// B's most operations in one AI run.
+    #[serde(default)]
+    pub b_max_ops: i64,
     /// System errors of A's leeks.
     pub a_errors: u64,
     /// System errors of B's leeks.
@@ -225,6 +231,7 @@ struct Tally {
     turns: u64,
     ops: [i64; 2],
     runs: [i64; 2],
+    max_ops: [i64; 2],
     errors: [u64; 2],
 }
 
@@ -260,6 +267,8 @@ impl Tally {
             self.ops[1] += f.ops[b];
             self.runs[0] += i64::from(f.runs[a]);
             self.runs[1] += i64::from(f.runs[b]);
+            self.max_ops[0] = self.max_ops[0].max(f.max_ops[a]);
+            self.max_ops[1] = self.max_ops[1].max(f.max_ops[b]);
             self.errors[0] += f.errors[a].max(0) as u64;
             self.errors[1] += f.errors[b].max(0) as u64;
         }
@@ -747,6 +756,8 @@ impl<'a> Arena<'a> {
             avg_turns: ratio(tally.turns as i64, fights as i64),
             a_ops_per_turn: ratio(tally.ops[0], tally.runs[0]),
             b_ops_per_turn: ratio(tally.ops[1], tally.runs[1]),
+            a_max_ops: tally.max_ops[0],
+            b_max_ops: tally.max_ops[1],
             a_errors: tally.errors[0],
             b_errors: tally.errors[1],
             elapsed_s: elapsed,
