@@ -103,9 +103,21 @@ pub fn match_report(r: &MatchReport) {
     );
     let p = r.pentanomial.0;
     println!(
-        "  pairs by {}'s points: 0:{} ½:{} 1:{} 1½:{} 2:{}",
-        r.a, p[0], p[1], p[2], p[3], p[4]
+        "  pairs by {}'s points{}: 0:{} ½:{} 1:{} 1½:{} 2:{}",
+        r.a,
+        if r.scores.is_some() { " (rounded)" } else { "" },
+        p[0],
+        p[1],
+        p[2],
+        p[3],
+        p[4]
     );
+    if let Some(br) = &r.royale {
+        println!(
+            "  battle royales of {}: mean rank {} {:.2}, {} {:.2} · won by {} {}, by {} {}",
+            br.players, r.a, br.a_mean_rank, r.b, br.b_mean_rank, r.a, br.a_won, r.b, br.b_won
+        );
+    }
     if let (Some((up, down)), Some((lo, hi))) = (r.llr, r.bounds) {
         println!(
             "  LLR {up:+.3}{} (bounds {lo:.3}, {hi:.3})",
@@ -145,6 +157,9 @@ fn row(r: &ScorecardRow) {
         r.opponent_ops_per_turn,
         r.errors
     );
+    if let Some(rank) = r.mean_rank {
+        println!("{:<7} {:<22} mean rank of its leeks {rank:.2}", "", "");
+    }
 }
 
 pub fn scorecard(c: &Scorecard) {

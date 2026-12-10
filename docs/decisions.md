@@ -312,3 +312,25 @@ the folder-name mechanism and its history does not say why a version moved), sto
 lineage in a config file (other machines reaching the ledger would not see it). Migration 6 only
 adds tables and the `lab_ai_label` function; older binaries keep working on a migrated ledger.
 
+
+## B-032 — Battle royales: alternate slots, swapped; scored by ranks, tested on exact scores · 2026-12-10
+
+A battle-royale suite (`fight_type = "battle_royale"`, `players`, default 10) puts N leeks in one
+fight, each its own team and farmer. A pair is two royales on the same seed and builds: AI A
+controls the even slots and B the odd ones, then the reverse. Every build and start cell is
+played once by each AI, slot ids and names never depend on the AI, and an AI against itself
+plays the same fight twice, so its pair score is exactly ½ (no noise to cancel). A fight scores A
+by the share of (A leek, B leek) couples where A's leek finished ahead, a tie half (the
+Mann–Whitney statistic in [0, 1]); ranks follow death order (survivors share the best rank,
+deaths during the same entity turn tie). The pair score (the mean of its two fights) is the unit
+of the test: the pentanomial GSPRT generalised to the scores observed (the same empirical
+maximum-likelihood ratio with the extremes 0 and 1 regularised), so `match`, `gate`, `tune`,
+scorecards and the distributed workers reuse the paired machinery unchanged, with the score
+mapped to Elo by the logistic model as for duels. Ranks per slot are stored with each fight
+(migration 7, a nullable `fights.ranks`). Near-level pairing draws the first slot, then the others
+among builds within `level_gap` of it, without repeats while enough are. Rejected: A on one leek
+of N fights against N − 1 leeks of B (N fights a unit instead of 2, and the score measures "one
+A among B's" rather than A against B); scoring by survival or by A's best rank only (both throw
+away most of the ranking); quantising pair scores into the pentanomial's five outcomes (biased
+mean, Elo off); a separate t-test (a second sequential procedure to maintain, and the generalised
+ratio already reduces to it for large samples).

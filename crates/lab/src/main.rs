@@ -464,6 +464,14 @@ fn ai(action: AiAction, ledger: &mut Ledger, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// "4 per side", or "10 leeks" for a battle royale.
+fn leeks_text(s: &lab_arena::Suite) -> String {
+    match s.players {
+        Some(n) if s.fight_type.is_royale() => format!("{n} leeks"),
+        _ => format!("{} per side", s.team_size),
+    }
+}
+
 fn suite(action: SuiteAction, ledger: &mut Ledger, json: bool) -> Result<()> {
     match action {
         SuiteAction::Add { file, private } => {
@@ -485,13 +493,13 @@ fn suite(action: SuiteAction, ledger: &mut Ledger, json: bool) -> Result<()> {
                 }));
             } else {
                 println!(
-                    "{} suite {} #{} {} ({}, {} per side, {} builds, pairing {:?})",
+                    "{} suite {} #{} {} ({}, {}, {} builds, pairing {:?})",
                     if created { "added" } else { "unchanged" },
                     record.name,
                     record.id,
                     &record.hash[..16],
                     suite.fight_type.name(),
-                    suite.team_size,
+                    leeks_text(&suite),
                     suite.builds.len(),
                     suite.pairing,
                 );
@@ -512,13 +520,13 @@ fn suite(action: SuiteAction, ledger: &mut Ledger, json: bool) -> Result<()> {
             } else {
                 let s = lab_arena::Suite::from_json(&record.content)?;
                 println!(
-                    "suite {} #{} {}\n  {}\n  {} · {} per side · context {} · {} turns · seed {} · pairing {:?}",
+                    "suite {} #{} {}\n  {}\n  {} · {} · context {} · {} turns · seed {} · pairing {:?}",
                     s.name,
                     record.id,
                     record.hash,
                     s.description,
                     s.fight_type.name(),
-                    s.team_size,
+                    leeks_text(&s),
                     s.context,
                     s.max_turns,
                     s.seed,
@@ -946,31 +954,32 @@ fn results(action: ResultsAction, ledger: &mut Ledger, json: bool) -> Result<()>
             let fights = lab_ledger::dedup_fights(fights);
             let mut pairs: BTreeMap<(i64, i32), (f64, u8)> = BTreeMap::new();
             let (mut w, mut d, mut l) = (0u64, 0u64, 0u64);
+            let mut royale = false;
             for f in &fights {
                 let Some(side) = f.fight.side_of(a.id) else {
                     continue;
                 };
-                let points = match f.fight.winner {
-                    0 => 0.5,
-                    x if usize::try_from(x - 1).ok() == Some(side) => 1.0,
-                    _ => 0.0,
-                };
-                match points {
-                    p if p > 0.75 => w += 1,
-                    p if p < 0.25 => l += 1,
-                    _ => d += 1,
+                royale |= f.fight.ranks.is_some();
+                let points = f.fight.side_points(side);
+                match lab_arena::runner::outcome(points) {
+                    std::cmp::Ordering::Greater => w += 1,
+                    std::cmp::Ordering::Less => l += 1,
+                    std::cmp::Ordering::Equal => d += 1,
                 }
                 let e = pairs.entry((f.match_id, f.fight.pair_index)).or_default();
                 e.0 += points;
                 e.1 += 1;
             }
-            let mut penta = Pentanomial::default();
-            for (p, n) in pairs.values() {
-                if *n == 2 {
-                    penta.add(*p);
-                }
-            }
-            let est = penta.estimate();
+            let complete = pairs.values().filter(|(_, n)| *n == 2).map(|(p, _)| *p);
+            let est = if royale {
+                let mut scores = lab_arena::ScoreSample::default();
+                complete.for_each(|p| scores.add(p / 2.0));
+                scores.estimate()
+            } else {
+                let mut penta = Pentanomial::default();
+                complete.for_each(|p| penta.add(p));
+                penta.estimate()
+            };
             if json {
                 print::json(&json!({
                     "a": a.label(), "b": b.label(), "fights": fights.len(),

@@ -127,6 +127,7 @@ fn rows(s: &Setup, first_pair: i32, winner: i16) -> Vec<FightRow> {
                 max_ops: [1, 2],
                 errors: [0, 0],
                 duration_us: 10,
+                ranks: None,
             }
         })
         .collect()

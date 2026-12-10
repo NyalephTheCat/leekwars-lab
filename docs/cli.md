@@ -63,7 +63,10 @@ lab match <A> <B> --suite S [--max-fights 20000] [--elo0 0 --elo1 20 | --p0 0.5 
 
 Plays pairs until the sequential test decides (see [Statistics](statistics.md)); prints the
 verdict, W/D/L, the pentanomial counts, the Elo difference with its interval, the LLRs,
-operations per turn, errors and throughput.
+operations per turn, errors and throughput. On a battle-royale suite a pair is two royales
+(A on the even slots, then on the odd ones), fights are scored by finishing ranks, and the
+report adds the mean rank of each AI's leeks and the royales each won
+([Statistics](statistics.md#battle-royales)); scorecards add the AI's mean rank.
 
 An AI reference of `match` may also be a native AI, `native:<spec>` (`native:beam:width=8`,
 `native:mcts:iters=2000`; see [Native search AIs](search.md)): it is recorded as a

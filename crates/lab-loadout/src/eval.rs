@@ -90,6 +90,7 @@ pub fn default_settings() -> Suite {
         fight_type: FightKind::Solo,
         context: "garden".into(),
         team_size: 1,
+        players: None,
         max_turns: 64,
         seed: 0,
         pairing: Pairing::Mirror,
@@ -336,6 +337,11 @@ impl<'a> Evaluator<'a> {
             .max(1);
         if kind == FightKind::Solo && team_size > 1 {
             return Err(Error::Run("solo fights have one leek per side".into()));
+        }
+        if kind == FightKind::BattleRoyale {
+            return Err(Error::Run(
+                "loadout evaluations play two-sided fights, not battle royales".into(),
+            ));
         }
         let suite = Suite {
             fight_type: kind,

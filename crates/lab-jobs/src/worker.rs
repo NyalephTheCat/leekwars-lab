@@ -438,7 +438,9 @@ impl Worker<'_> {
             progress: None,
             cancel: Some(self.cancel),
         };
-        let outcomes = self.batch.run(&scenarios, &data.catalog, &mode, &control);
+        // Battle royales come back with the ranks of their leeks.
+        let outcomes =
+            lab_arena::royale::play(&self.batch, &scenarios, &data.catalog, &mode, &control);
         let mut offset = 0;
         let mut released = 0;
         for job in ready {
@@ -452,9 +454,17 @@ impl Worker<'_> {
                     .into_iter()
                     .zip(&outcomes[2 * (offset + k)..2 * (offset + k) + 2])
                 {
-                    match o {
+                    match &o.outcome {
                         Outcome::Done(s) => {
-                            rows.push(fight_row(spec, swapped, suite, job.ai_a, job.ai_b, s));
+                            rows.push(fight_row(
+                                spec,
+                                swapped,
+                                suite,
+                                job.ai_a,
+                                job.ai_b,
+                                s,
+                                o.ranks.clone(),
+                            ));
                         }
                         Outcome::Failed(e) => {
                             failed.get_or_insert_with(|| {

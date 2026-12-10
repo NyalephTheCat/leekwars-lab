@@ -13,7 +13,8 @@
 //!   their fights;
 //! - [`gate`]: regression gates, a new version of an AI against its last accepted one on
 //!   several suites (B-030);
-//! - [`remote`]: the hook through which pairs are played by distributed workers (`lab-jobs`).
+//! - [`remote`]: the hook through which pairs are played by distributed workers (`lab-jobs`);
+//! - [`royale`]: battle royales, their play and the finishing ranks of their leeks (B-032).
 //!
 //! The statistics and the reasons behind them: `docs/statistics.md`.
 
@@ -22,6 +23,7 @@ pub mod gate;
 pub mod native;
 pub mod remote;
 pub mod report;
+pub mod royale;
 pub mod runner;
 pub mod stats;
 pub mod suite;
@@ -30,8 +32,8 @@ pub use data::{GameData, engine_version};
 pub use gate::{GateParams, GateReport, SuiteOutcome, SuiteResult};
 pub use remote::{PairsRequest, RemotePairs};
 pub use report::{Matrix, Scorecard, ScorecardRow, matrix, scorecard};
-pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode};
-pub use stats::{Estimate, Pentanomial, Sprt, TestParams, Verdict};
+pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode, RoyaleStats};
+pub use stats::{Estimate, Pentanomial, ScoreSample, Sprt, TestParams, Verdict};
 pub use suite::{Suite, SuiteFile};
 
 /// What can go wrong.

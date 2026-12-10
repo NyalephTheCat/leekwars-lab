@@ -773,6 +773,12 @@ fn test(args: TestArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         Some("team") => FightKind::Team,
         Some(other) => bail!("--fight-type {other}: solo, farmer or team"),
     };
+    if kind == FightKind::BattleRoyale {
+        bail!(
+            "suite `{}` holds battle royales: plans test two-sided fights (--fight-type solo, farmer or team)",
+            suite.name
+        );
+    }
     let mut allies: Vec<lab_arena::suite::Build> = Vec::new();
     let mut ally_levels: Vec<u16> = Vec::new();
     for p in &args.ally {

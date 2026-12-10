@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 use crate::data::GameData;
 use crate::remote::{PairsRequest, RemotePairs};
-use crate::stats::{Estimate, Pentanomial, SequentialTest, TestParams, Verdict};
+use crate::stats::{Estimate, Pentanomial, ScoreSample, SequentialTest, TestParams, Verdict};
 use crate::suite::{PairSpec, Suite};
 
 /// An AI of the ledger, ready to play.
@@ -125,8 +125,14 @@ pub struct MatchReport {
     pub draws: u64,
     /// A's losses.
     pub losses: u64,
-    /// Pair outcomes.
+    /// Pair outcomes (battle royales: pair scores rounded to the nearest half point).
     pub pentanomial: Pentanomial,
+    /// Battle royales: the exact pair scores (the test and the estimate use them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scores: Option<ScoreSample>,
+    /// Battle royales: finishing ranks of each AI's leeks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub royale: Option<RoyaleStats>,
     /// A's score and Elo difference.
     pub estimate: Estimate,
     /// Final log-likelihood ratios (sequential).
@@ -157,6 +163,21 @@ pub struct MatchReport {
     pub engine_version: String,
 }
 
+/// How each AI's leeks finished in the battle royales of a match.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoyaleStats {
+    /// Leeks per fight.
+    pub players: usize,
+    /// Mean finishing rank of A's leeks (1 = best).
+    pub a_mean_rank: f64,
+    /// Mean finishing rank of B's leeks.
+    pub b_mean_rank: f64,
+    /// Fights won by one of A's leeks (the last one standing).
+    pub a_won: u64,
+    /// Fights won by one of B's leeks.
+    pub b_won: u64,
+}
+
 /// Runs matches and stores them.
 pub struct Arena<'a> {
     ledger: &'a mut Ledger,
@@ -185,6 +206,12 @@ impl std::fmt::Debug for Arena<'_> {
 #[derive(Default)]
 struct Tally {
     test_counts: Pentanomial,
+    /// Battle royales: exact pair scores.
+    scores: Option<ScoreSample>,
+    /// Battle royales: rank sums and leeks of A and B, royales won by each.
+    ranks: [(u64, u64); 2],
+    royale_wins: [u64; 2],
+    players: usize,
     wins: u64,
     draws: u64,
     losses: u64,
@@ -200,16 +227,28 @@ impl Tally {
         for f in pair {
             let p = a_points(f);
             points += p;
-            if p > 0.75 {
-                self.wins += 1;
-            } else if p < 0.25 {
-                self.losses += 1;
-            } else {
-                self.draws += 1;
+            match outcome(p) {
+                std::cmp::Ordering::Greater => self.wins += 1,
+                std::cmp::Ordering::Less => self.losses += 1,
+                std::cmp::Ordering::Equal => self.draws += 1,
             }
             self.turns += f.turns.max(0) as u64;
             // A's side: 1 normally, 2 when swapped.
             let (a, b) = if f.swapped { (1, 0) } else { (0, 1) };
+            if let Some(ranks) = &f.ranks {
+                self.players = ranks.len();
+                for (k, side) in [a, b].into_iter().enumerate() {
+                    let r = f.side_ranks(side);
+                    self.ranks[k].0 += r.iter().map(|&x| x.max(0) as u64).sum::<u64>();
+                    self.ranks[k].1 += r.len() as u64;
+                }
+                let winner = usize::try_from(f.winner - 1).ok();
+                if winner == Some(a) {
+                    self.royale_wins[0] += 1;
+                } else if winner == Some(b) {
+                    self.royale_wins[1] += 1;
+                }
+            }
             self.ops[0] += f.ops[a];
             self.ops[1] += f.ops[b];
             self.runs[0] += i64::from(f.runs[a]);
@@ -218,17 +257,46 @@ impl Tally {
             self.errors[1] += f.errors[b].max(0) as u64;
         }
         self.test_counts.add(points);
+        if let Some(s) = &mut self.scores {
+            s.add(points / 2.0);
+        }
+    }
+
+    fn estimate(&self) -> Estimate {
+        match &self.scores {
+            Some(s) => s.estimate(),
+            None => self.test_counts.estimate(),
+        }
+    }
+
+    fn royale(&self) -> Option<RoyaleStats> {
+        let mean = |(sum, n): (u64, u64)| if n == 0 { 0.0 } else { sum as f64 / n as f64 };
+        self.scores.as_ref().map(|_| RoyaleStats {
+            players: self.players,
+            a_mean_rank: mean(self.ranks[0]),
+            b_mean_rank: mean(self.ranks[1]),
+            a_won: self.royale_wins[0],
+            b_won: self.royale_wins[1],
+        })
     }
 }
 
-/// A's points in a fight of a match (A plays side 1 unless swapped).
-pub fn a_points(f: &FightRow) -> f64 {
-    let a_side = if f.swapped { 2 } else { 1 };
-    match f.winner {
-        0 => 0.5,
-        w if w == a_side => 1.0,
-        _ => 0.0,
+/// Whether a fight's points are a win (`Greater`), a draw or a loss: above, at or below ½
+/// (battle royales score fights anywhere in [0, 1]).
+pub fn outcome(points: f64) -> std::cmp::Ordering {
+    if points > 0.5 + 1e-9 {
+        std::cmp::Ordering::Greater
+    } else if points < 0.5 - 1e-9 {
+        std::cmp::Ordering::Less
+    } else {
+        std::cmp::Ordering::Equal
     }
+}
+
+/// A's points in a fight of a match (A plays side 1 unless swapped): 1, ½ or 0; in a battle
+/// royale, A's score from the finishing ranks ([`lab_ledger::royale_score`]).
+pub fn a_points(f: &FightRow) -> f64 {
+    f.side_points(usize::from(f.swapped))
 }
 
 fn ratio(a: i64, b: i64) -> f64 {
@@ -413,7 +481,12 @@ impl<'a> Arena<'a> {
             cancel: Some(&self.cancel),
         };
         let natives = [crate::native::spec_of(a), crate::native::spec_of(b)];
-        let outcomes = if natives.iter().any(Option::is_some) {
+        let played: Vec<crate::royale::Played> = if suite.fight_type.is_royale() {
+            if natives.iter().any(Option::is_some) {
+                return Err(Error::Ai("native AIs do not play battle royales".into()));
+            }
+            crate::royale::play(&self.batch, &scenarios, &self.data.catalog, mode, &control)
+        } else if natives.iter().any(Option::is_some) {
             let [na, nb] = natives;
             let sides: Vec<_> = specs
                 .iter()
@@ -427,18 +500,29 @@ impl<'a> Arena<'a> {
                 mode,
                 &control,
             )
+            .into_iter()
+            .map(|outcome| crate::royale::Played {
+                outcome,
+                ranks: None,
+            })
+            .collect()
         } else {
-            self.batch
-                .run(&scenarios, &self.data.catalog, mode, &control)
+            crate::royale::play(&self.batch, &scenarios, &self.data.catalog, mode, &control)
         };
         let mut out = Vec::with_capacity(specs.len());
-        for (p, pair) in specs.iter().zip(outcomes.chunks(2)) {
+        for (p, pair) in specs.iter().zip(played.chunks(2)) {
             let mut rows = Vec::with_capacity(2);
             for (swapped, o) in [false, true].into_iter().zip(pair) {
-                match o {
-                    Outcome::Done(s) => {
-                        rows.push(fight_row(p, swapped, suite, a.record.id, b.record.id, s))
-                    }
+                match &o.outcome {
+                    Outcome::Done(s) => rows.push(fight_row(
+                        p,
+                        swapped,
+                        suite,
+                        a.record.id,
+                        b.record.id,
+                        s,
+                        o.ranks.clone(),
+                    )),
                     Outcome::Failed(e) => {
                         return Err(Error::Run(format!("pair {} fight failed: {e}", p.index)));
                     }
@@ -521,8 +605,16 @@ impl<'a> Arena<'a> {
             },
         })?;
         let started = Instant::now();
-        let mut test = options.test.map(SequentialTest::new);
-        let mut tally = Tally::default();
+        let royale = suite.fight_type.is_royale();
+        let mut test = options.test.map(if royale {
+            SequentialTest::continuous
+        } else {
+            SequentialTest::new
+        });
+        let mut tally = Tally {
+            scores: royale.then(ScoreSample::default),
+            ..Tally::default()
+        };
         let mut next = 0u32;
         let mut verdict = None;
         let round = options.round.max(1);
@@ -588,7 +680,7 @@ impl<'a> Arena<'a> {
             let elapsed = started.elapsed().as_secs_f64();
             observer(&MatchProgress {
                 pairs: tally.test_counts.pairs(),
-                estimate: tally.test_counts.estimate(),
+                estimate: tally.estimate(),
                 llr: test.as_ref().map(SequentialTest::llr),
                 bounds: test.as_ref().map(|t| t.params.sprt.bounds()),
                 fights_per_s: 2.0 * tally.test_counts.pairs() as f64 / elapsed.max(1e-9),
@@ -626,7 +718,9 @@ impl<'a> Arena<'a> {
             draws: tally.draws,
             losses: tally.losses,
             pentanomial: tally.test_counts,
-            estimate: tally.test_counts.estimate(),
+            scores: tally.scores.clone(),
+            royale: tally.royale(),
+            estimate: tally.estimate(),
             llr: test.as_ref().map(SequentialTest::llr),
             bounds: test.as_ref().map(|t| t.params.sprt.bounds()),
             avg_turns: ratio(tally.turns as i64, fights as i64),
@@ -661,7 +755,8 @@ impl<'a> Arena<'a> {
 }
 
 /// The ledger row of a fight of pair `p` of a match of `a` against `b` (`swapped`: B on side
-/// 1), from its summary. Workers playing a match's pairs elsewhere build rows with it too.
+/// 1), from its summary and, for a battle royale, the ranks of its leeks. Workers playing a
+/// match's pairs elsewhere build rows with it too.
 pub fn fight_row(
     p: &PairSpec,
     swapped: bool,
@@ -669,9 +764,26 @@ pub fn fight_row(
     a: i64,
     b: i64,
     s: &FightSummary,
+    ranks: Option<Vec<i16>>,
 ) -> FightRow {
     let (side1, side2) = if swapped { (b, a) } else { (a, b) };
-    let t = [s.team_totals(0), s.team_totals(1)];
+    let royale = suite.fight_type.is_royale();
+    let t = if royale {
+        // A side is every other slot (each slot its own engine team).
+        [0, 1].map(|side| {
+            let mut t = leekwars_batch::TeamTotals::default();
+            for e in s.entities.iter().filter(|e| e.team % 2 == side) {
+                t.ops += e.ops;
+                t.ai_runs += e.ai_runs;
+                t.max_run_ops = t.max_run_ops.max(e.max_run_ops);
+                t.summon_ops += e.summon_ops;
+                t.errors += e.errors;
+            }
+            t
+        })
+    } else {
+        [s.team_totals(0), s.team_totals(1)]
+    };
     FightRow {
         pair_index: i32::try_from(p.index).unwrap_or(i32::MAX),
         swapped,
@@ -680,6 +792,7 @@ pub fn fight_row(
         ai_side1: side1,
         ai_side2: side2,
         winner: match s.winner {
+            w if w >= 0 && royale => 1 + (w % 2) as i16,
             0 => 1,
             1 => 2,
             _ => 0,
@@ -696,5 +809,6 @@ pub fn fight_row(
             i32::try_from(t[1].errors).unwrap_or(i32::MAX),
         ],
         duration_us: i64::try_from(s.elapsed.as_micros()).unwrap_or(i64::MAX),
+        ranks: ranks.filter(|_| royale),
     }
 }

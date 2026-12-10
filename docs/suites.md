@@ -7,9 +7,10 @@ lives in: public examples in this repo (`suites/`), suites built from private da
 ```toml
 name = "duel-public"            # the ledger keeps every version under this name
 description = "…"
-fight_type = "solo"             # solo | farmer | team
+fight_type = "solo"             # solo | farmer | team | battle_royale
 team_size = 1                   # leeks per side (solo: 1; farmer and team: default 4)
-context = "garden"              # fight context
+players = 10                    # battle royales only: leeks per fight (2 to 20, default 10)
+context = "garden"              # fight context (default garden; battle_royale for royales)
 max_turns = 64
 seed = 1                        # base seed of the pair derivation
 pairing = "near-level"          # random | mirror | near-level
@@ -75,3 +76,38 @@ scenarios yet).
 
 In a solo or farmer fight each side is one farmer (all its leeks share the AI); in a team fight
 every leek is its own farmer, teams have ids 1 and 2.
+
+## Battle royales
+
+`fight_type = "battle_royale"` puts `players` leeks (default 10) in one fight, each its own team
+and farmer (B-032). The two AIs control **alternate slots**: in the pair's first fight A plays
+the even slots (leeks `L1`, `L3`, …) and B the odd ones, in the second the reverse, on the same
+seed, builds and start cells. With an odd count the even slots have one leek more, in both
+fights. A pair's builds:
+
+- `near-level`: the first slot drawn among all builds, the other slots among the builds within
+  `level_gap` levels of it, without repeats while there are enough (then the nearest levels);
+- `random`: every slot drawn from the pool;
+- `mirror`: slots 2k and 2k + 1 get the same build.
+
+Builds are listed or drawn as for other suites; a royale suite usually draws them from solo
+fights (`fight_types = ["solo"]` in the `[draw]`), since the build pool does not depend on the
+fight type. Compositions do not apply. Each fight records the finishing rank of every leek
+(survivors share rank 1, then reverse death order, deaths during the same entity's turn tying);
+the scoring and the test are in [Statistics](statistics.md#battle-royales).
+
+```toml
+name = "royale-random"
+fight_type = "battle_royale"
+players = 10
+pairing = "near-level"
+level_gap = 20
+[draw]
+corpus = "data/fights"
+fight_types = ["solo"]
+limit = 400
+```
+
+`lab match`, `lab gate`, `lab tune`, `lab scorecard` and `--distributed` take royale suites as
+any other (native AIs do not play them; `lab plan` and loadout evaluations play two-sided fights
+only). `suites/royale-public.toml` is a public example.

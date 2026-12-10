@@ -60,6 +60,34 @@ of fights and the stored fights do not depend on the thread count or the round s
 
 `--max-fights` (default 20 000) ends an undecided match; `--fixed N` plays exactly `N` pairs.
 
+## Battle royales
+
+A battle-royale pair (see [Suites](suites.md#battle-royales)) is two fights on the same seed and
+builds, A on the even slots then on the odd ones. A fight scores A by the finishing ranks:
+
+```text
+score = (#{(a, b) : rank(a) < rank(b)} + ½ · #{(a, b) : rank(a) = rank(b)}) / (|A| · |B|)
+```
+
+over every couple of one of A's leeks `a` and one of B's leeks `b` (the Mann–Whitney statistic
+scaled to [0, 1]: 1 when all of A's leeks outlive all of B's, ½ for an even split). The pair
+score is the mean of its two fights' scores. B's score is `1 − score`, and since the second fight
+gives every leek of the first to the other AI, an AI against itself (or a copy) scores exactly ½
+on every pair: builds, start cells and turn order cancel within the pair, as sides do in a duel.
+Wins, draws and losses count fights scored above, at or below ½; the match also reports the mean
+rank of each AI's leeks and the royales each won (last leek standing).
+
+Pair scores are no longer five values, so they are kept exactly (`ScoreSample`, multiples of
+1/14 400, exact for up to ten leeks) and the **same generalised test** runs on the scores
+observed: under each hypothesis the maximum-likelihood distribution over the observed values
+with the hypothesis' mean (empirical likelihood), the extremes 0 and 1 always in the support
+with a weight of 10⁻³ pairs when unobserved. For pentanomial data both give the same ratio; for
+many distinct values it tends to the normal-approximation ratio
+`n (s₁ − s₀)(2 m − s₀ − s₁) / (2 σ²)`. The score maps to Elo by the logistic model, so `elo0`,
+`elo1`, the estimate, the gate's bounds and the tuner's objective keep their meaning ("A's leeks
+outrank B's this often"). The pentanomial printed for a royale match rounds each pair to the
+nearest half point (display only); gates pool exact scores when a suite is a royale.
+
 ## Ratings (round robins)
 
 `lab matrix` plays every couple of AIs on a suite and fits a **Bradley–Terry** model (the

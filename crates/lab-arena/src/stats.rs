@@ -8,6 +8,8 @@
 //!   with the exact maximum-likelihood log-likelihood ratio (as chess engine testing does).
 //! - [`SequentialTest`]: one-sided (is A better?) or two-sided (which one is better?) on top
 //!   of [`Sprt`].
+//! - [`ScoreSample`]: pair scores anywhere in [0, 1] (battle royales score a fight by the
+//!   finishing ranks); the same generalised test runs on the scores observed.
 //! - [`bradley_terry`]: ratings of several AIs from their pairwise results, with confidence
 //!   intervals from the Fisher information.
 
@@ -122,16 +124,16 @@ impl Estimate {
     }
 }
 
-/// The maximum-likelihood distribution over the pair outcomes with mean score `s`, given the
-/// observed frequencies `f` (Lagrange multiplier found by bisection).
-fn mle_with_mean(f: &[f64; 5], s: f64) -> [f64; 5] {
-    let d = PAIR_SCORE.map(|a| a - s);
+/// The maximum-likelihood distribution over outcomes of scores `values` with mean score `s`,
+/// given the observed frequencies `f` (Lagrange multiplier found by bisection).
+fn mle_with_mean(values: &[f64], f: &[f64], s: f64) -> Vec<f64> {
+    let d: Vec<f64> = values.iter().map(|a| a - s).collect();
     // p_i = f_i / (1 + λ d_i); every denominator must stay positive.
     let lo = -1.0 / d.iter().copied().fold(f64::MIN, f64::max) + 1e-12;
     let hi = -1.0 / d.iter().copied().fold(f64::MAX, f64::min) - 1e-12;
     let g = |l: f64| -> f64 {
         f.iter()
-            .zip(d)
+            .zip(&d)
             .map(|(fi, di)| fi * di / (1.0 + l * di))
             .sum()
     };
@@ -146,12 +148,145 @@ fn mle_with_mean(f: &[f64; 5], s: f64) -> [f64; 5] {
         }
     }
     let l = 0.5 * (a + b);
-    let mut p: [f64; 5] = std::array::from_fn(|i| f[i] / (1.0 + l * d[i]));
+    let mut p: Vec<f64> = f
+        .iter()
+        .zip(&d)
+        .map(|(fi, di)| fi / (1.0 + l * di))
+        .collect();
     let total: f64 = p.iter().sum();
     for x in &mut p {
         *x /= total;
     }
     p
+}
+
+/// The generalised log-likelihood ratio of mean score `s1` against `s0` for `n` pairs whose
+/// outcomes `values` have the (regularised) frequencies `f`.
+fn generalised_llr(values: &[f64], f: &[f64], n: u64, s0: f64, s1: f64) -> f64 {
+    if n == 0 {
+        return 0.0;
+    }
+    let p0 = mle_with_mean(values, f, s0);
+    let p1 = mle_with_mean(values, f, s1);
+    let per_pair: f64 = (0..f.len()).map(|i| f[i] * (p1[i] / p0[i]).ln()).sum();
+    n as f64 * per_pair
+}
+
+/// Grid of [`ScoreSample`] scores: a pair score is stored as a multiple of `1 / SCORE_GRID`.
+/// 14 400 = 4 · 3 600 makes every battle-royale pair score of up to 10 leeks exact (a fight
+/// score is a multiple of `1 / (2 · k · (N − k))`, a pair's mean of two of them) and the
+/// pentanomial's quarters too.
+pub const SCORE_GRID: u32 = 14_400;
+
+/// Pair scores in [0, 1] (A's mean score over the two fights of a pair) when they are not
+/// limited to the pentanomial's five values: battle royales score a fight by the finishing
+/// ranks of A's leeks against B's (`docs/statistics.md`). Counts by score, on a grid of
+/// `1 / SCORE_GRID`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoreSample(pub std::collections::BTreeMap<u32, u64>);
+
+impl ScoreSample {
+    /// Adds a pair where A scored `score` (0 to 1).
+    pub fn add(&mut self, score: f64) {
+        let k = (score.clamp(0.0, 1.0) * f64::from(SCORE_GRID)).round() as u32;
+        *self.0.entry(k).or_default() += 1;
+    }
+
+    /// Adds every pair of another sample.
+    pub fn merge(&mut self, other: &ScoreSample) {
+        for (&k, &n) in &other.0 {
+            *self.0.entry(k).or_default() += n;
+        }
+    }
+
+    /// Number of pairs.
+    pub fn pairs(&self) -> u64 {
+        self.0.values().sum()
+    }
+
+    /// Mean pair score (0.5 when empty).
+    pub fn mean(&self) -> f64 {
+        let n = self.pairs();
+        if n == 0 {
+            return 0.5;
+        }
+        self.0
+            .iter()
+            .map(|(&k, &c)| f64::from(k) / f64::from(SCORE_GRID) * c as f64)
+            .sum::<f64>()
+            / n as f64
+    }
+
+    /// The observed scores, with 0 and 1 always present, and their frequencies: unobserved
+    /// extremes get a weight of 10⁻³ pairs, so that every hypothesis' mean lies inside the
+    /// support (the pentanomial's regularisation, applied to the extremes only).
+    fn support(&self) -> (Vec<f64>, Vec<f64>) {
+        let mut counts = self.0.clone();
+        counts.entry(0).or_default();
+        counts.entry(SCORE_GRID).or_default();
+        let values: Vec<f64> = counts
+            .keys()
+            .map(|&k| f64::from(k) / f64::from(SCORE_GRID))
+            .collect();
+        let c: Vec<f64> = counts
+            .values()
+            .map(|&n| if n == 0 { 1e-3 } else { n as f64 })
+            .collect();
+        let total: f64 = c.iter().sum();
+        (values, c.iter().map(|x| x / total).collect())
+    }
+
+    /// Mean and variance of the pair score (regularised).
+    pub fn mean_var(&self) -> (f64, f64) {
+        let (values, f) = self.support();
+        let mean: f64 = f.iter().zip(&values).map(|(p, a)| p * a).sum();
+        let var: f64 = f
+            .iter()
+            .zip(&values)
+            .map(|(p, a)| p * (a - mean).powi(2))
+            .sum();
+        (mean, var)
+    }
+
+    /// Score and Elo difference of A with a 95 % confidence interval (normal approximation on
+    /// pair scores), as [`Pentanomial::estimate`].
+    pub fn estimate(&self) -> Estimate {
+        let n = self.pairs();
+        if n == 0 {
+            return Estimate::default();
+        }
+        let (mean, var) = self.mean_var();
+        let se = (var / n as f64).sqrt();
+        Estimate {
+            pairs: n,
+            score: self.mean(),
+            elo: elo_from_score(mean),
+            elo_low: elo_from_score(mean - Z95 * se),
+            elo_high: elo_from_score(mean + Z95 * se),
+        }
+    }
+
+    /// The pentanomial view: every pair rounded to the nearest of A's points 0, ½, … 2.
+    pub fn binned(&self) -> Pentanomial {
+        let mut p = Pentanomial::default();
+        for (&k, &n) in &self.0 {
+            let points = 2.0 * f64::from(k) / f64::from(SCORE_GRID);
+            p.0[(points * 2.0).round().clamp(0.0, 4.0) as usize] += n;
+        }
+        p
+    }
+}
+
+impl From<&Pentanomial> for ScoreSample {
+    fn from(p: &Pentanomial) -> Self {
+        ScoreSample(
+            p.0.iter()
+                .enumerate()
+                .filter(|&(_, &n)| n > 0)
+                .map(|(k, &n)| (k as u32 * SCORE_GRID / 4, n))
+                .collect(),
+        )
+    }
 }
 
 /// Which hypothesis a test accepted.
@@ -188,21 +323,40 @@ impl Sprt {
 
     /// The generalised log-likelihood ratio of H1 against H0 given the pairs played.
     pub fn llr(&self, p: &Pentanomial) -> f64 {
-        let n = p.pairs();
-        if n == 0 {
-            return 0.0;
-        }
-        let f = p.frequencies();
-        let p0 = mle_with_mean(&f, score_from_elo(self.elo0));
-        let p1 = mle_with_mean(&f, score_from_elo(self.elo1));
-        let per_pair: f64 = (0..5).map(|i| f[i] * (p1[i] / p0[i]).ln()).sum();
-        n as f64 * per_pair
+        generalised_llr(
+            &PAIR_SCORE,
+            &p.frequencies(),
+            p.pairs(),
+            score_from_elo(self.elo0),
+            score_from_elo(self.elo1),
+        )
+    }
+
+    /// [`Sprt::llr`] on pair scores that are not limited to the pentanomial's five values: the
+    /// same generalised (empirical-likelihood) ratio over the scores observed.
+    pub fn llr_sample(&self, s: &ScoreSample) -> f64 {
+        let (values, f) = s.support();
+        generalised_llr(
+            &values,
+            &f,
+            s.pairs(),
+            score_from_elo(self.elo0),
+            score_from_elo(self.elo1),
+        )
     }
 
     /// The hypothesis accepted, if any.
     pub fn decide(&self, p: &Pentanomial) -> Option<Hypothesis> {
+        self.decide_llr(self.llr(p))
+    }
+
+    /// The hypothesis accepted on pair scores, if any.
+    pub fn decide_sample(&self, s: &ScoreSample) -> Option<Hypothesis> {
+        self.decide_llr(self.llr_sample(s))
+    }
+
+    fn decide_llr(&self, llr: f64) -> Option<Hypothesis> {
         let (low, high) = self.bounds();
-        let llr = self.llr(p);
         if llr >= high {
             Some(Hypothesis::H1)
         } else if llr <= low {
@@ -293,8 +447,12 @@ impl Default for TestParams {
 pub struct SequentialTest {
     /// Parameters.
     pub params: TestParams,
-    /// Pairs so far.
+    /// Pairs so far (battle royales: each pair rounded to the nearest half point).
     pub counts: Pentanomial,
+    /// Exact pair scores when they are not limited to the pentanomial's values (battle
+    /// royales): the test then runs on them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scores: Option<ScoreSample>,
     /// Decision of the test of A being better (`elo0` vs `elo1`).
     pub upper: Option<Hypothesis>,
     /// Decision of the mirror test (two-sided only).
@@ -307,9 +465,37 @@ impl SequentialTest {
         SequentialTest {
             params,
             counts: Pentanomial::default(),
+            scores: None,
             upper: None,
             lower: None,
         }
+    }
+
+    /// A test on pair scores of any value in [0, 1] ([`ScoreSample`]), for battle royales.
+    pub fn continuous(params: TestParams) -> Self {
+        SequentialTest {
+            scores: Some(ScoreSample::default()),
+            ..Self::new(params)
+        }
+    }
+
+    fn decide(&self, sprt: &Sprt) -> Option<Hypothesis> {
+        match &self.scores {
+            Some(s) => sprt.decide_sample(s),
+            None => sprt.decide(&self.counts),
+        }
+    }
+
+    fn llr_of(&self, sprt: &Sprt) -> f64 {
+        match &self.scores {
+            Some(s) => sprt.llr_sample(s),
+            None => sprt.llr(&self.counts),
+        }
+    }
+
+    /// Pairs so far.
+    pub fn pairs(&self) -> u64 {
+        self.counts.pairs()
     }
 
     fn mirror(&self) -> Sprt {
@@ -323,11 +509,14 @@ impl SequentialTest {
     /// Adds a pair (A's points over it, 0 to 2) and returns the verdict once known.
     pub fn push(&mut self, points: f64) -> Option<Verdict> {
         self.counts.add(points);
+        if let Some(s) = &mut self.scores {
+            s.add(points / 2.0);
+        }
         if self.upper.is_none() {
-            self.upper = self.params.sprt.decide(&self.counts);
+            self.upper = self.decide(&self.params.sprt);
         }
         if self.params.two_sided && self.lower.is_none() {
-            self.lower = self.mirror().decide(&self.counts);
+            self.lower = self.decide(&self.mirror());
         }
         self.verdict()
     }
@@ -346,10 +535,8 @@ impl SequentialTest {
     /// Log-likelihood ratios now: (A better test, mirror test when two-sided).
     pub fn llr(&self) -> (f64, Option<f64>) {
         (
-            self.params.sprt.llr(&self.counts),
-            self.params
-                .two_sided
-                .then(|| self.mirror().llr(&self.counts)),
+            self.llr_of(&self.params.sprt),
+            self.params.two_sided.then(|| self.llr_of(&self.mirror())),
         )
     }
 }
@@ -595,7 +782,7 @@ mod tests {
     fn mle_respects_the_mean() {
         let f = Pentanomial([3, 10, 40, 12, 5]).frequencies();
         for s in [0.3, 0.5, 0.62] {
-            let p = mle_with_mean(&f, s);
+            let p = mle_with_mean(&PAIR_SCORE, &f, s);
             let mean: f64 = p.iter().zip(PAIR_SCORE).map(|(p, a)| p * a).sum();
             assert!((mean - s).abs() < 1e-9, "{s}: {mean}");
             assert!((p.iter().sum::<f64>() - 1.0).abs() < 1e-9);
@@ -643,6 +830,61 @@ mod tests {
         }
         // α = β = 5 %: allow a few wrong calls out of 40.
         assert!(decided.iter().all(|&n| n >= 34), "{decided:?}");
+    }
+
+    #[test]
+    fn sample_llr_agrees_with_the_pentanomial() {
+        let sprt = TestParams::default().sprt;
+        // Every outcome observed: the two regularisations coincide.
+        let p = Pentanomial([30, 120, 400, 140, 40]);
+        let s = ScoreSample::from(&p);
+        assert_eq!(s.pairs(), p.pairs());
+        assert_eq!(s.binned(), p);
+        assert!((sprt.llr(&p) - sprt.llr_sample(&s)).abs() < 1e-9);
+        assert!((s.estimate().score - p.estimate().score).abs() < 1e-12);
+        assert!((s.estimate().elo - p.estimate().elo).abs() < 1e-9);
+    }
+
+    /// A battle-royale-like pair score: A's mean share of won couples, noisy around `s`.
+    fn royale_pair(rng: &mut Rng, s: f64) -> f64 {
+        let mut points = 0.0;
+        for _ in 0..2 {
+            let won = (0..25).filter(|_| rng.unit() < s).count();
+            points += won as f64 / 25.0;
+        }
+        points
+    }
+
+    #[test]
+    fn continuous_test_finds_the_stronger_side() {
+        let params = TestParams::default();
+        let mut right = 0;
+        for seed in 0..30u64 {
+            for (elo, expected) in [
+                (60.0, Verdict::AStronger),
+                (-60.0, Verdict::BStronger),
+                (0.0, Verdict::NoDifference),
+            ] {
+                let mut rng = Rng(seed * 7 + 3);
+                let s = score_from_elo(elo);
+                let mut t = SequentialTest::continuous(params);
+                let v = (0..100_000).find_map(|_| t.push(royale_pair(&mut rng, s)));
+                if v == Some(expected) {
+                    right += 1;
+                }
+            }
+        }
+        assert!(right >= 84, "{right} of 90");
+    }
+
+    #[test]
+    fn identical_ais_are_quickly_neutral() {
+        // An AI against itself: every pair scores exactly ½ (the rotation).
+        let mut t = SequentialTest::continuous(TestParams::default());
+        let v = (0..10_000).find_map(|_| t.push(1.0));
+        assert_eq!(v, Some(Verdict::NoDifference));
+        assert!(t.pairs() < 100, "{}", t.pairs());
+        assert!((t.scores.as_ref().unwrap().estimate().score - 0.5).abs() < 1e-12);
     }
 
     #[test]

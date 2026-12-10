@@ -33,7 +33,7 @@ transaction under an advisory lock and recorded in `schema_migrations`.
 | `engine_versions` | engine builds: key, description, components (JSON) |
 | `suites` | resolved suites (JSON), by content hash; a name has many versions |
 | `matches` | A, B, suite, versions, AI mode, threads, parameters, status, verdict, summary |
-| `fights` | one row per fight: pair index, swapped, seed, fight type, AI of each side, winner (1, 2, 0 = draw), turns, operations / AI runs / most expensive run / system errors per side, wall time, data and engine versions |
+| `fights` | one row per fight: pair index, swapped, seed, fight type, AI of each side, winner (1, 2, 0 = draw), turns, operations / AI runs / most expensive run / system errors per side, wall time, data and engine versions; battle royales: `ranks`, the finishing rank of every slot's leek (side 1 = even slots; migration 7) |
 | `scorecards` | computed scorecards (JSON), the matches they read, their versions (null when mixing was allowed) |
 | `loadouts`, `loadout_runs`, `loadout_elites`, `loadout_scores` | loadout searches and counter-picks ([Loadouts](loadout.md)) |
 

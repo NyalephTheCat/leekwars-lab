@@ -54,6 +54,11 @@ pub const MIGRATIONS: &[(i32, &str, &str)] = &[
         "git_versions",
         include_str!("../migrations/0006_git_versions.sql"),
     ),
+    (
+        7,
+        "royale_ranks",
+        include_str!("../migrations/0007_royale_ranks.sql"),
+    ),
 ];
 
 /// What can go wrong.
@@ -393,23 +398,66 @@ pub struct FightRow {
     pub errors: [i32; 2],
     /// Wall time in microseconds.
     pub duration_us: i64,
+    /// Battle royales: the finishing rank of every slot's leek, in slot order (1 = best;
+    /// leeks alive at the end share it). Side 1's AI controls the even slots, side 2's the
+    /// odd ones. `None` for two-sided fights.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranks: Option<Vec<i16>>,
+}
+
+/// The score of the AI controlling the even slots of a battle royale (side 1) from the
+/// finishing ranks of every slot: the share of (side 1 leek, side 2 leek) couples where side
+/// 1's leek finished ahead, a tie counting half (the Mann–Whitney statistic, scaled to [0, 1]).
+/// 0.5 when a side has no leek.
+pub fn royale_score(ranks: &[i16]) -> f64 {
+    let (mut points, mut couples) = (0u64, 0u64);
+    for a in ranks.iter().step_by(2) {
+        for b in ranks.iter().skip(1).step_by(2) {
+            couples += 2;
+            points += match a.cmp(b) {
+                std::cmp::Ordering::Less => 2,
+                std::cmp::Ordering::Equal => 1,
+                std::cmp::Ordering::Greater => 0,
+            };
+        }
+    }
+    if couples == 0 {
+        0.5
+    } else {
+        points as f64 / couples as f64
+    }
 }
 
 impl FightRow {
-    /// Points of AI `ai` in this fight: 1 win, 0.5 draw, 0 loss (`None` if it did not play).
+    /// Points of AI `ai` in this fight: 1 win, 0.5 draw, 0 loss; in a battle royale, its
+    /// [`royale_score`] (`None` if it did not play).
     pub fn points(&self, ai: i64) -> Option<f64> {
-        let side = if self.ai_side1 == ai {
-            1
-        } else if self.ai_side2 == ai {
-            2
-        } else {
-            return None;
-        };
-        Some(match self.winner {
+        self.side_of(ai).map(|side| self.side_points(side))
+    }
+
+    /// Points of the AI of side `side` (0 or 1): 1 win, 0.5 draw, 0 loss; in a battle
+    /// royale, its [`royale_score`].
+    pub fn side_points(&self, side: usize) -> f64 {
+        if let Some(ranks) = &self.ranks {
+            let s = royale_score(ranks);
+            return if side == 0 { s } else { 1.0 - s };
+        }
+        match self.winner {
             0 => 0.5,
-            w if w == side => 1.0,
+            w if usize::try_from(w - 1).ok() == Some(side) => 1.0,
             _ => 0.0,
-        })
+        }
+    }
+
+    /// Battle royales: the ranks of side `side`'s leeks (empty otherwise).
+    pub fn side_ranks(&self, side: usize) -> Vec<i16> {
+        self.ranks
+            .iter()
+            .flatten()
+            .skip(side)
+            .step_by(2)
+            .copied()
+            .collect()
     }
 
     /// The side (0 or 1) AI `ai` played.
@@ -973,7 +1021,7 @@ impl Ledger {
             "SELECT f.match_id, m.suite_id, d.key, e.key, f.pair_index, f.swapped, f.seed,
                  f.fight_type, f.ai_side1, f.ai_side2, f.winner, f.turns, f.ops_side1,
                  f.ops_side2, f.runs_side1, f.runs_side2, f.max_ops_side1, f.max_ops_side2,
-                 f.errors_side1, f.errors_side2, f.duration_us
+                 f.errors_side1, f.errors_side2, f.duration_us, f.ranks
              FROM fights f JOIN matches m ON m.id = f.match_id
              JOIN data_versions d ON d.id = f.data_version_id
              JOIN engine_versions e ON e.id = f.engine_version_id
@@ -1010,6 +1058,7 @@ impl Ledger {
                     max_ops: [r.get(16), r.get(17)],
                     errors: [r.get(18), r.get(19)],
                     duration_us: r.get(20),
+                    ranks: r.get(21),
                 },
             })
             .collect();
@@ -1090,9 +1139,9 @@ fn insert_fights(
         "INSERT INTO fights (match_id, pair_index, swapped, seed, fight_type, ai_side1, ai_side2,
              winner, turns, ops_side1, ops_side2, runs_side1, runs_side2, max_ops_side1,
              max_ops_side2, errors_side1, errors_side2, duration_us, data_version_id,
-             engine_version_id)
+             engine_version_id, ranks)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-             $18, $19, $20)",
+             $18, $19, $20, $21)",
     )?;
     for f in fights {
         tx.execute(
@@ -1118,6 +1167,7 @@ fn insert_fights(
                 &f.duration_us,
                 &data,
                 &engine,
+                &f.ranks,
             ],
         )?;
     }
@@ -1211,8 +1261,28 @@ mod tests {
                 max_ops: [0, 0],
                 errors: [0, 0],
                 duration_us: 0,
+                ranks: None,
             },
         }
+    }
+
+    #[test]
+    fn royale_scores_from_ranks() {
+        // Slots 0, 2 (side 1) ranked 1 and 3; slots 1, 3 (side 2) ranked 2 and 4.
+        assert!((royale_score(&[1, 2, 3, 4]) - 0.75).abs() < 1e-12);
+        assert!((royale_score(&[1, 1, 1, 1]) - 0.5).abs() < 1e-12);
+        assert!((royale_score(&[4, 1, 3, 2]) - 0.0).abs() < 1e-12);
+        // Odd count: side 1 has slots 0, 2, 4.
+        assert!((royale_score(&[1, 2, 2, 4, 5]) - 3.5 / 6.0).abs() < 1e-12);
+        let row = FightRow {
+            ranks: Some(vec![1, 2, 3, 4]),
+            ..stored(1, 0, false, "e").fight
+        };
+        assert!((row.side_points(1) - 0.25).abs() < 1e-12);
+        assert_eq!(row.side_ranks(0), vec![1, 3]);
+        assert_eq!(row.points(2), Some(0.25));
+        // The complement assignment (swapped) of the same fight scores the rest.
+        assert!((royale_score(&[1, 2, 3, 4]) + royale_score(&[2, 1, 4, 3]) - 1.0).abs() < 1e-12);
     }
 
     #[test]

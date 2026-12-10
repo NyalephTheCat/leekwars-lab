@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport};
-use crate::stats::{Estimate, Pentanomial, Sprt, TestParams, Verdict};
+use crate::stats::{Estimate, Pentanomial, ScoreSample, Sprt, TestParams, Verdict};
 use crate::suite::Suite;
 
 /// The gate's test bounds and limits.
@@ -146,6 +146,9 @@ pub struct SuiteResult {
     pub outcome: SuiteOutcome,
     /// Pair outcomes (candidate's points).
     pub pentanomial: Pentanomial,
+    /// Battle royales: the exact pair scores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scores: Option<ScoreSample>,
     /// Candidate's score and Elo difference.
     pub estimate: Estimate,
 }
@@ -159,6 +162,7 @@ impl SuiteResult {
             match_id: report.match_id,
             outcome: SuiteOutcome::of(report),
             pentanomial: report.pentanomial,
+            scores: report.scores.clone(),
             estimate: report.estimate,
         }
     }
@@ -178,13 +182,25 @@ pub struct Decision {
 /// The rule (module documentation) applied to the results of the suites played, `planned`
 /// being how many were to be played.
 pub fn decide(results: &[SuiteResult], planned: usize) -> Decision {
-    let mut pooled = Pentanomial::default();
-    for r in results {
-        for (k, n) in r.pentanomial.0.iter().enumerate() {
-            pooled.0[k] += n;
+    let overall = if results.iter().any(|r| r.scores.is_some()) {
+        // Battle royales among the suites: pool exact pair scores.
+        let mut pooled = ScoreSample::default();
+        for r in results {
+            match &r.scores {
+                Some(s) => pooled.merge(s),
+                None => pooled.merge(&ScoreSample::from(&r.pentanomial)),
+            }
         }
-    }
-    let overall = pooled.estimate();
+        pooled.estimate()
+    } else {
+        let mut pooled = Pentanomial::default();
+        for r in results {
+            for (k, n) in r.pentanomial.0.iter().enumerate() {
+                pooled.0[k] += n;
+            }
+        }
+        pooled.estimate()
+    };
     let names = |o: SuiteOutcome| {
         results
             .iter()
@@ -441,6 +457,7 @@ mod tests {
             match_id: 1,
             outcome,
             pentanomial,
+            scores: None,
             estimate: pentanomial.estimate(),
         }
     }

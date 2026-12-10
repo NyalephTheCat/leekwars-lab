@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use lab_ledger::StoredFight;
 use serde::{Deserialize, Serialize};
 
-use crate::stats::{Estimate, Pentanomial, Rating, Results, Summary, bradley_terry};
+use crate::stats::{Estimate, Pentanomial, Rating, Results, ScoreSample, Summary, bradley_terry};
 
 /// One line of a scorecard: the AI against one opponent on one suite, or against every
 /// opponent of a fight type (`opponent` = `all`).
@@ -37,6 +37,9 @@ pub struct ScorecardRow {
     pub opponent_ops_per_turn: f64,
     /// System errors of the AI's leeks.
     pub errors: u64,
+    /// Battle royales: mean finishing rank of the AI's leeks (1 = best).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_rank: Option<f64>,
 }
 
 /// A scorecard: how an AI does per fight type and opponent.
@@ -69,6 +72,8 @@ struct Acc {
     opp_runs: i64,
     errors: u64,
     pairs: BTreeMap<(i64, i32), (f64, u8)>,
+    /// Battle royales: fights seen, rank sum and leeks of the AI.
+    royale: Option<(u64, u64)>,
 }
 
 impl Acc {
@@ -76,12 +81,16 @@ impl Acc {
         let r = &f.fight;
         let other = 1 - side;
         self.fights += 1;
-        if points > 0.75 {
-            self.wins += 1;
-        } else if points < 0.25 {
-            self.losses += 1;
-        } else {
-            self.draws += 1;
+        match crate::runner::outcome(points) {
+            std::cmp::Ordering::Greater => self.wins += 1,
+            std::cmp::Ordering::Less => self.losses += 1,
+            std::cmp::Ordering::Equal => self.draws += 1,
+        }
+        if r.ranks.is_some() {
+            let ranks = r.side_ranks(side);
+            let acc = self.royale.get_or_insert((0, 0));
+            acc.0 += ranks.iter().map(|&x| x.max(0) as u64).sum::<u64>();
+            acc.1 += ranks.len() as u64;
         }
         self.turns += r.turns.max(0) as u64;
         if r.runs[side] > 0 {
@@ -98,12 +107,20 @@ impl Acc {
     }
 
     fn row(&self, fight_type: &str, suite: &str, opponent: &str) -> ScorecardRow {
-        let mut penta = Pentanomial::default();
-        for &(points, n) in self.pairs.values() {
-            if n == 2 {
-                penta.add(points);
-            }
-        }
+        let complete = self
+            .pairs
+            .values()
+            .filter(|(_, n)| *n == 2)
+            .map(|(p, _)| *p);
+        let estimate = if self.royale.is_some() {
+            let mut scores = ScoreSample::default();
+            complete.for_each(|p| scores.add(p / 2.0));
+            scores.estimate()
+        } else {
+            let mut penta = Pentanomial::default();
+            complete.for_each(|p| penta.add(p));
+            penta.estimate()
+        };
         ScorecardRow {
             fight_type: fight_type.to_owned(),
             suite: suite.to_owned(),
@@ -112,7 +129,7 @@ impl Acc {
             wins: self.wins,
             draws: self.draws,
             losses: self.losses,
-            estimate: penta.estimate(),
+            estimate,
             avg_turns: if self.fights == 0 {
                 0.0
             } else {
@@ -126,17 +143,16 @@ impl Acc {
                 self.opp_ops as f64 / self.opp_runs as f64
             },
             errors: self.errors,
+            mean_rank: self
+                .royale
+                .map(|(sum, n)| if n == 0 { 0.0 } else { sum as f64 / n as f64 }),
         }
     }
 }
 
-/// Points of the AI on `side` (0 or 1) of a fight.
+/// Points of the AI on `side` (0 or 1) of a fight (battle royales: its score from the ranks).
 fn points(f: &StoredFight, side: usize) -> f64 {
-    match f.fight.winner {
-        0 => 0.5,
-        w if usize::try_from(w - 1).ok() == Some(side) => 1.0,
-        _ => 0.0,
-    }
+    f.fight.side_points(side)
 }
 
 /// The scorecard of AI `ai` from its fights. `suites`: suite id → name; `labels`: AI id →
@@ -274,6 +290,7 @@ mod tests {
                 max_ops: [200, 100],
                 errors: [0, 0],
                 duration_us: 10,
+                ranks: None,
             },
         }
     }

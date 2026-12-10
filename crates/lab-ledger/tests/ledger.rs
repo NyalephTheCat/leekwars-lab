@@ -37,6 +37,7 @@ fn fight(pair: i32, swapped: bool, a: i64, b: i64, winner: i16) -> FightRow {
         max_ops: [300, 400],
         errors: [0, 0],
         duration_us: 1500,
+        ranks: None,
     }
 }
 

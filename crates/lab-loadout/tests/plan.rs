@@ -433,6 +433,7 @@ fn opponent_sides_are_real_compositions_near_our_mean_level() {
         fight_type: FightKind::Farmer,
         context: "garden".into(),
         team_size: 2,
+        players: None,
         max_turns: 64,
         seed: 1,
         pairing: Pairing::NearLevel,

@@ -1,6 +1,6 @@
 //! A distributed match end to end (skipped without PostgreSQL): the `lab` binary as the
 //! coordinator (`lab match --distributed`) and three `lab worker` processes on a throwaway
-//! cluster, on the public duel suite. The match must give exactly what the same match gives
+//! cluster, on the public duel suite (and two workers on the public battle-royale suite). The match must give exactly what the same match gives
 //! locally: verdict, counts and every stored fight row (but its wall time).
 
 use std::path::{Path, PathBuf};
@@ -238,4 +238,88 @@ fn distributed_match_equals_local_match() {
     assert_eq!(purged["workers"], 3);
     let empty = run(&db, &cache, &["jobs", "list", "--match", &m]);
     assert!(empty.as_array().unwrap().is_empty());
+}
+
+#[test]
+fn distributed_royale_equals_local_royale() {
+    let Some(pg) = TempCluster::or_skip("distributed_royale_equals_local_royale") else {
+        return;
+    };
+    let db = pg.conn_string();
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = tmp.path().join("cache");
+    add_ai(&db, &cache, tmp.path(), "fighter", FIGHTER);
+    add_ai(&db, &cache, tmp.path(), "hesitant", HESITANT);
+    let suite = root().join("suites/royale-public.toml");
+    run(&db, &cache, &["suite", "add", suite.to_str().unwrap()]);
+    let data = root().join("tests/fixtures/game-data.json");
+    let common = [
+        "match",
+        "fighter",
+        "hesitant",
+        "--suite",
+        "royale-public",
+        "--jit",
+        "--fixed",
+        "4",
+        "--round",
+        "2",
+        "--data",
+        data.to_str().unwrap(),
+    ];
+    let local = run(&db, &cache, &[&common[..], &["--threads", "2"]].concat());
+    let coordinator = lab(&db, &cache)
+        .args([&common[..], &["--distributed", "--job-pairs", "1"]].concat())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let workers: Vec<Child> = (0..2)
+        .map(|i| {
+            lab(&db, &cache)
+                .args(["worker", "--threads", "2", "--name", &format!("r{i}")])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let distributed = json(
+        coordinator.wait_with_output().unwrap(),
+        "distributed royale",
+    );
+    for w in &workers {
+        let status = Command::new("kill")
+            .args(["-INT", &w.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    for w in workers {
+        json(w.wait_with_output().unwrap(), "worker");
+    }
+    for key in [
+        "fight_type",
+        "pairs",
+        "wins",
+        "draws",
+        "losses",
+        "pentanomial",
+        "scores",
+        "royale",
+        "estimate",
+    ] {
+        assert_eq!(local[key], distributed[key], "{key}");
+    }
+    assert_eq!(local["fight_type"], "battle_royale");
+    assert_eq!(local["royale"]["players"], 8);
+    let mut ledger = Ledger::connect(&db).unwrap();
+    let a = rows(&mut ledger, local["match_id"].as_i64().unwrap());
+    let b = rows(&mut ledger, distributed["match_id"].as_i64().unwrap());
+    assert_eq!(a.len(), 8);
+    assert!(
+        a.iter()
+            .all(|f| f.ranks.as_ref().is_some_and(|r| r.len() == 8))
+    );
+    assert_eq!(a, b, "same royales and ranks, locally and on workers");
 }

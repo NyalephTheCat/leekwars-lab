@@ -5,6 +5,9 @@
 //! *resolves* it (draws the builds) into a [`Suite`], stored in the ledger under the hash of
 //! its canonical JSON: a suite version is immutable, and pair `k` of a suite is always the same
 //! fight setup.
+//!
+//! Battle royales (`fight_type = "battle_royale"`, B-032) put `players` leeks in one fight,
+//! each its own team; AI A controls the even slots and B the odd ones, then the reverse.
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +17,8 @@ use serde_json::Value;
 
 use crate::Error;
 
-/// Fight types a suite can hold: two sides, one AI each.
+/// Fight types a suite can hold: two sides, one AI each (in a battle royale, a "side" is the
+/// set of leeks one AI controls).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FightKind {
@@ -24,6 +28,8 @@ pub enum FightKind {
     Farmer,
     /// Two teams of `team_size` leeks, one farmer per leek.
     Team,
+    /// `players` leeks, each its own team and farmer; the two AIs control alternate slots.
+    BattleRoyale,
 }
 
 impl FightKind {
@@ -33,6 +39,7 @@ impl FightKind {
             FightKind::Solo => "solo",
             FightKind::Farmer => "farmer",
             FightKind::Team => "team",
+            FightKind::BattleRoyale => "battle_royale",
         }
     }
 
@@ -42,7 +49,13 @@ impl FightKind {
             FightKind::Solo => 0,
             FightKind::Farmer => 1,
             FightKind::Team => 2,
+            FightKind::BattleRoyale => 3,
         }
+    }
+
+    /// Whether this is a battle royale.
+    pub fn is_royale(self) -> bool {
+        self == FightKind::BattleRoyale
     }
 }
 
@@ -169,9 +182,11 @@ impl Default for Draw {
     }
 }
 
-fn default_context() -> String {
-    "garden".into()
-}
+/// Leeks of a battle royale when the suite does not say.
+pub const DEFAULT_PLAYERS: usize = 10;
+
+/// Most leeks a battle-royale suite may hold.
+pub const MAX_PLAYERS: usize = 20;
 fn default_max_turns() -> i32 {
     64
 }
@@ -190,12 +205,16 @@ pub struct SuiteFile {
     pub description: String,
     /// Fight type.
     pub fight_type: FightKind,
-    /// Fight context (`garden`, `challenge`, `test`, …).
-    #[serde(default = "default_context")]
-    pub context: String,
-    /// Leeks per side (solo: 1).
+    /// Fight context (`garden`, `challenge`, `test`, `battle_royale`, …; default
+    /// `battle_royale` for battle royales, `garden` otherwise).
+    #[serde(default)]
+    pub context: Option<String>,
+    /// Leeks per side (solo and battle royale: 1).
     #[serde(default)]
     pub team_size: Option<usize>,
+    /// Leeks of a battle royale (default 10).
+    #[serde(default)]
+    pub players: Option<usize>,
     /// Turn limit.
     #[serde(default = "default_max_turns")]
     pub max_turns: i32,
@@ -241,6 +260,9 @@ pub struct Suite {
     pub context: String,
     /// Leeks per side.
     pub team_size: usize,
+    /// Leeks of a battle royale (absent otherwise).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub players: Option<usize>,
     /// Turn limit.
     pub max_turns: i32,
     /// Base seed.
@@ -282,7 +304,8 @@ pub struct PairSpec {
     pub index: u32,
     /// Engine seed (both fights of the pair).
     pub seed: i32,
-    /// Build indices of side 1 then side 2, `team_size` each.
+    /// Build indices of side 1 then side 2, `team_size` each. Battle royales: the builds of
+    /// the even slots (0, 2, …) then of the odd slots.
     pub builds: [Vec<usize>; 2],
 }
 
@@ -320,16 +343,38 @@ impl SuiteFile {
     /// corpus paths start, usually `$LEEKWARS_PRIVATE`).
     pub fn resolve(&self, private_root: Option<&Path>) -> Result<Suite, Error> {
         let team_size = match (self.fight_type, self.team_size) {
-            (FightKind::Solo, None | Some(1)) => 1,
-            (FightKind::Solo, Some(n)) => {
+            (FightKind::Solo | FightKind::BattleRoyale, None | Some(1)) => 1,
+            (FightKind::Solo | FightKind::BattleRoyale, Some(n)) => {
                 return Err(Error::Suite(format!(
-                    "solo fights have one leek per side, not {n}"
+                    "{} fights have one leek per team, not {n}",
+                    self.fight_type.name()
                 )));
             }
             (_, Some(n)) if (1..=8).contains(&n) => n,
             (_, None) => 4,
             (_, Some(n)) => return Err(Error::Suite(format!("team_size {n} (1 to 8)"))),
         };
+        let players = match (self.fight_type, self.players) {
+            (FightKind::BattleRoyale, None) => Some(DEFAULT_PLAYERS),
+            (FightKind::BattleRoyale, Some(n)) if (2..=MAX_PLAYERS).contains(&n) => Some(n),
+            (FightKind::BattleRoyale, Some(n)) => {
+                return Err(Error::Suite(format!("players {n} (2 to {MAX_PLAYERS})")));
+            }
+            (_, None) => None,
+            (kind, Some(_)) => {
+                return Err(Error::Suite(format!(
+                    "`players` is for battle royales, not {} fights",
+                    kind.name()
+                )));
+            }
+        };
+        let context = self.context.clone().unwrap_or_else(|| {
+            if self.fight_type.is_royale() {
+                "battle_royale".into()
+            } else {
+                "garden".into()
+            }
+        });
         let mut builds = self.builds.clone();
         let mut provenance = None;
         if let Some(bad) = self
@@ -368,7 +413,7 @@ impl SuiteFile {
             );
             provenance = Some(info);
         }
-        if self.fight_type == FightKind::Solo {
+        if matches!(self.fight_type, FightKind::Solo | FightKind::BattleRoyale) {
             compositions.clear();
         }
         let team_size = compositions
@@ -388,8 +433,9 @@ impl SuiteFile {
             name: self.name.clone(),
             description: self.description.clone(),
             fight_type: self.fight_type,
-            context: self.context.clone(),
+            context,
             team_size,
+            players,
             max_turns: self.max_turns,
             seed: self.seed,
             pairing: self.pairing,
@@ -597,6 +643,9 @@ impl Suite {
             .wrapping_add(u64::from(index).wrapping_mul(0x9E37_79B9_7F4A_7C15)));
         rng.next();
         let n = self.builds.len();
+        if let Some(players) = self.players.filter(|_| self.fight_type.is_royale()) {
+            return self.royale_pair(index, players, &mut rng);
+        }
         if !self.compositions.is_empty() && self.fight_type != FightKind::Solo {
             return self.composition_pair(index, &mut rng);
         }
@@ -663,44 +712,123 @@ impl Suite {
         }
     }
 
+    /// A battle royale's builds: `players` slots, split into the even slots (side 1) and the
+    /// odd ones (side 2). Near level: the first slot drawn among all builds, the others among
+    /// the builds within `level_gap` levels of it, without repetition while there are enough
+    /// (the nearest levels when there are not); random: every slot from the pool; mirror:
+    /// the odd slots repeat the even slots' builds.
+    fn royale_pair(&self, index: u32, players: usize, rng: &mut Rng) -> PairSpec {
+        let n = self.builds.len();
+        let slots: Vec<usize> = match self.pairing {
+            Pairing::Random => (0..players).map(|_| rng.below(n)).collect(),
+            Pairing::Mirror => {
+                let half: Vec<usize> = (0..players.div_ceil(2)).map(|_| rng.below(n)).collect();
+                (0..players).map(|s| half[s / 2]).collect()
+            }
+            Pairing::NearLevel => {
+                let first = rng.below(n);
+                let level = self.builds[first].level;
+                // Candidates by distance of level (index order among equals), the first
+                // excluded; those within the gap are drawn in random order, then the nearest.
+                let mut others: Vec<usize> = (0..n).filter(|&i| i != first).collect();
+                others.sort_by_key(|&i| (self.builds[i].level - level).abs());
+                let within = others
+                    .iter()
+                    .take_while(|&&i| (self.builds[i].level - level).abs() <= self.level_gap)
+                    .count();
+                let mut slots = vec![first];
+                let mut near: Vec<usize> = others[..within].to_vec();
+                while slots.len() < players && !near.is_empty() {
+                    slots.push(near.swap_remove(rng.below(near.len())));
+                }
+                let mut rest = others[within..].iter().copied();
+                while slots.len() < players {
+                    // Not enough builds within the gap: the nearest levels, then repeats.
+                    let b = rest.next().unwrap_or_else(|| slots[rng.below(slots.len())]);
+                    slots.push(b);
+                }
+                slots
+            }
+        };
+        let seed = 1 + (rng.next() % (i32::MAX as u64 - 1)) as i32;
+        PairSpec {
+            index,
+            seed,
+            builds: [
+                slots.iter().step_by(2).copied().collect(),
+                slots.iter().skip(1).step_by(2).copied().collect(),
+            ],
+        }
+    }
+
+    /// A leek of the suite in a scenario: slot `slot` (id `slot + 1`) with build `b`.
+    fn entity(&self, slot: usize, farmer: i64, b: usize, ai: &Ai) -> Entity {
+        let build = &self.builds[b];
+        let id = slot as i64 + 1;
+        Entity {
+            id: Some(id),
+            name: Some(format!("L{id}")),
+            farmer: Some(farmer),
+            level: build.level,
+            life: build.life,
+            tp: build.tp,
+            mp: build.mp,
+            strength: build.strength,
+            wisdom: build.wisdom,
+            agility: build.agility,
+            resistance: build.resistance,
+            science: build.science,
+            magic: build.magic,
+            frequency: build.frequency,
+            cores: build.cores,
+            ram: build.ram,
+            weapons: build.weapons.clone(),
+            chips: build.chips.clone(),
+            cell: None,
+            ai: Some(ai.clone()),
+            registers: None,
+        }
+    }
+
     /// The fight of a pair with `ais[0]` on side 1 and `ais[1]` on side 2. Leek names and ids
-    /// depend on the slot only, never on which AI plays it.
+    /// depend on the slot only, never on which AI plays it. A battle royale has one team per
+    /// leek, slot `s` (id `s + 1`, its own farmer) holding the side `s mod 2` build `s / 2`.
     pub fn scenario(&self, pair: &PairSpec, ais: [&Ai; 2]) -> Scenario {
+        if self.fight_type.is_royale() {
+            let players = pair.builds[0].len() + pair.builds[1].len();
+            let teams = (0..players)
+                .map(|slot| {
+                    let side = slot % 2;
+                    let b = pair.builds[side][slot / 2];
+                    Team {
+                        id: 0,
+                        name: None,
+                        entities: vec![self.entity(slot, slot as i64 + 1, b, ais[side])],
+                    }
+                })
+                .collect();
+            return Scenario {
+                id: Value::from(format!("{}/{}", self.name, pair.index)),
+                fight_type: Code::Name(self.fight_type.name().to_owned()),
+                context: Code::Name(self.context.clone()),
+                seed: pair.seed,
+                max_turns: self.max_turns,
+                teams,
+                ..Scenario::default()
+            };
+        }
         let teams = (0..2)
             .map(|side| {
                 let entities = pair.builds[side]
                     .iter()
                     .enumerate()
                     .map(|(k, &b)| {
-                        let build = &self.builds[b];
-                        let id = (side * self.team_size + k + 1) as i64;
+                        let slot = side * self.team_size + k;
                         let farmer = match self.fight_type {
                             FightKind::Solo | FightKind::Farmer => side as i64 + 1,
-                            FightKind::Team => id,
+                            FightKind::Team | FightKind::BattleRoyale => slot as i64 + 1,
                         };
-                        Entity {
-                            id: Some(id),
-                            name: Some(format!("L{id}")),
-                            farmer: Some(farmer),
-                            level: build.level,
-                            life: build.life,
-                            tp: build.tp,
-                            mp: build.mp,
-                            strength: build.strength,
-                            wisdom: build.wisdom,
-                            agility: build.agility,
-                            resistance: build.resistance,
-                            science: build.science,
-                            magic: build.magic,
-                            frequency: build.frequency,
-                            cores: build.cores,
-                            ram: build.ram,
-                            weapons: build.weapons.clone(),
-                            chips: build.chips.clone(),
-                            cell: None,
-                            ai: Some(ais[side].clone()),
-                            registers: None,
-                        }
+                        self.entity(slot, farmer, b, ais[side])
                     })
                     .collect();
                 let id = if self.fight_type == FightKind::Team {
@@ -891,6 +1019,102 @@ mod tests {
         assert!(suite.compositions.contains(&p.builds[0]));
         file.compositions = vec![vec![0, 3]];
         assert!(file.resolve(None).is_err());
+    }
+
+    fn royale_file() -> SuiteFile {
+        let mut text =
+            String::from("name = 'br'\nfight_type = 'battle_royale'\nseed = 3\nlevel_gap = 10\n");
+        for (k, level) in [
+            100, 102, 104, 106, 108, 99, 98, 101, 103, 105, 107, 200, 205,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            text.push_str(&format!(
+                "[[builds]]\nname = 'b{k}'\nlevel = {level}\nlife = {}\n",
+                500 + k
+            ));
+        }
+        SuiteFile::from_toml(&text).unwrap()
+    }
+
+    #[test]
+    fn royales_resolve_and_group_near_levels() {
+        let suite = royale_file().resolve(None).unwrap();
+        assert_eq!(suite.players, Some(DEFAULT_PLAYERS));
+        assert_eq!(
+            (suite.team_size, suite.context.as_str()),
+            (1, "battle_royale")
+        );
+        assert!(suite.to_json().get("players").is_some());
+        for i in 0..100 {
+            let p = suite.pair(i);
+            assert_eq!(p, suite.pair(i));
+            assert_eq!((p.builds[0].len(), p.builds[1].len()), (5, 5));
+            let slots: Vec<usize> = (0..10).map(|s| p.builds[s % 2][s / 2]).collect();
+            let first = suite.builds[slots[0]].level;
+            if first < 150 {
+                // Ten builds of the eleven near level 100: distinct, within the gap of the
+                // first.
+                let mut distinct = slots.clone();
+                distinct.sort_unstable();
+                distinct.dedup();
+                assert_eq!(distinct.len(), 10, "{slots:?}");
+                for &b in &slots {
+                    assert!((suite.builds[b].level - first).abs() <= 10, "{slots:?}");
+                }
+            }
+        }
+        // Odd counts: side 1 (even slots) gets the extra leek.
+        let mut file = royale_file();
+        file.players = Some(7);
+        let p = file.resolve(None).unwrap().pair(0);
+        assert_eq!((p.builds[0].len(), p.builds[1].len()), (4, 3));
+        file.players = Some(1);
+        assert!(file.resolve(None).is_err());
+        file.players = Some(4);
+        file.fight_type = FightKind::Solo;
+        assert!(file.resolve(None).is_err());
+        // Two-sided suites store no `players` (their hashes are unchanged).
+        let plain = SuiteFile::from_toml(FILE).unwrap().resolve(None).unwrap();
+        assert!(plain.to_json().get("players").is_none());
+        assert_eq!(plain.context, "garden");
+    }
+
+    #[test]
+    fn royale_scenarios_rotate_ais_over_fixed_slots() {
+        let suite = royale_file().resolve(None).unwrap();
+        let p = suite.pair(5);
+        let a = Ai {
+            code: Some("a".into()),
+            ..Ai::default()
+        };
+        let b = Ai {
+            code: Some("b".into()),
+            ..Ai::default()
+        };
+        let s1 = suite.scenario(&p, [&a, &b]);
+        let s2 = suite.scenario(&p, [&b, &a]);
+        assert_eq!(s1.teams.len(), 10);
+        assert_eq!(s1.fight_type, Code::Name("battle_royale".into()));
+        for (slot, (t1, t2)) in s1.teams.iter().zip(&s2.teams).enumerate() {
+            let (x, y) = (&t1.entities[0], &t2.entities[0]);
+            assert_eq!(t1.entities.len(), 1);
+            assert_eq!(x.id, Some(slot as i64 + 1));
+            assert_eq!(x.farmer, x.id);
+            assert_eq!((x.life, &x.name), (y.life, &y.name));
+            let expected = if slot % 2 == 0 { &a } else { &b };
+            assert_eq!(x.ai.as_ref(), Some(expected));
+            assert_ne!(x.ai, y.ai);
+        }
+        let mirror = SuiteFile {
+            pairing: Pairing::Mirror,
+            ..royale_file()
+        }
+        .resolve(None)
+        .unwrap()
+        .pair(0);
+        assert_eq!(mirror.builds[0], mirror.builds[1]);
     }
 
     #[test]
