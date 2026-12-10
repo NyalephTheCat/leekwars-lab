@@ -377,6 +377,9 @@ pub enum Verdict {
     BStronger,
     /// Neither is stronger by `elo1` (two-sided), or A is not (one-sided).
     NoDifference,
+    /// Not a test decision: every pair so far was a perfect mirror, A and B playing the
+    /// same fights (see [`crate::runner::MatchOptions::same_after`]).
+    Identical,
 }
 
 impl Verdict {
@@ -386,6 +389,7 @@ impl Verdict {
             Verdict::AStronger => format!("{a} is stronger than {b}"),
             Verdict::BStronger => format!("{b} is stronger than {a}"),
             Verdict::NoDifference => format!("no significant difference between {a} and {b}"),
+            Verdict::Identical => format!("{a} and {b} played identical fights"),
         }
     }
 
@@ -407,6 +411,7 @@ impl Verdict {
                 format!("{a} is not better than {b} by {margin} Elo or more (mirror test)")
             }
             Verdict::NoDifference => format!("undecided between {a} and {b}"),
+            Verdict::Identical => self.describe(a, b),
         }
     }
 }

@@ -125,13 +125,14 @@ lab profile sprout@worktree --suite ait8-r4-8v8 --fights 4 --entity 1 --out prof
 
 ```sh
 lab gate <name> --suites S1,S2,… [--rev HEAD] [--elo0 -5 --elo1 5] [--alpha 0.05 --beta 0.05]
-         [--max-fights 20000] [fight options]
+         [--max-fights 20000] [--same-pairs 24] [fight options]
 lab gate <name> --accept [--rev HEAD] [--note TEXT]
 lab gate <name> --status [--limit 10]
 ```
 
 Plays revision `--rev` of a registered AI against its last accepted version, one sequential
-match per suite (better by `elo1`, worse by `−elo0`, or neutral); accepts it when no suite is
+match per suite (better by `elo1`, worse by `−elo0`, neutral, or same: the first `--same-pairs`
+pairs were identical fights); accepts it when no suite is
 worse and it is better on one suite or overall, and records it in the AI's accepted lineage with
 the gate's matches. Exit code 0 accepted (or unchanged), 2 rejected, 3 inconclusive or
 cancelled. `--accept` sets a baseline by hand; `--status` shows the lineage and recent gates.

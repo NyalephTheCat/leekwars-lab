@@ -334,3 +334,22 @@ A among B's" rather than A against B); scoring by survival or by A's best rank o
 away most of the ranking); quantising pair scores into the pentanomial's five outcomes (biased
 mean, Elo off); a separate t-test (a second sequential procedure to maintain, and the generalised
 ratio already reduces to it for large samples).
+
+## B-033 — A gate suite is "same" after 24 pairs of identical fights · 2026-12-11
+
+A change confined to some fights (a team-size branch, a boss path) leaves the other suites'
+fights untouched: every pair is a perfect mirror and the gate's two tests only reach neutral
+after ~200 split pairs (an hour on an 8v8 suite). When the first `same_pairs` pairs (default 24,
+`--same-pairs`, 0 off) are all mirrors, the suite ends **same** (verdict `identical`), counted
+as neutral by the rule. A pair is a mirror when its two fights, which differ only by which AI
+controls which side, agree on everything the ledger records of the fight: winning side, turns
+and, side by side, operations, AI runs, most expensive run, errors and battle royale ranks. One
+pair that is not a mirror turns the check off for the rest of the suite. The first round is cut
+at `same_pairs` so the check costs no extra pairs. Equal operations are required, not only equal
+outcomes: operations are the cheapest strong witness that both AIs executed the same code path
+(two AIs that win the same fights by different moves would almost always differ there), at the
+cost of missing changes that only add a few operations to untouched fights (those suites run the
+tests as before). Rejected: comparing outcomes and turns only (differently playing AIs can
+agree on them for 24 pairs on a lopsided suite); a hash of the action log (the best witness, but
+the engine's fight summary carries none: a generator release, and a ledger column for the
+distributed workers' rows; worth it if op-only differences turn out common).

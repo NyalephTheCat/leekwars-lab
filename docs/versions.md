@@ -68,7 +68,8 @@ the working tree has uncommitted changes to the AI's files.
 ```sh
 lab gate sprout --accept [--rev HEAD] [--note TEXT]      # set the baseline by hand
 lab gate sprout --suites S1,S2,… [--rev HEAD] [--elo0 -5 --elo1 5] [--alpha 0.05 --beta 0.05]
-                [--max-fights 20000] [--plugin|--jit] [--threads N] [--distributed] [--data PATH]
+                [--max-fights 20000] [--same-pairs 24] [--plugin|--jit] [--threads N] [--distributed]
+                [--data PATH]
 lab gate sprout --status [--limit 10]
 ```
 
@@ -82,10 +83,20 @@ asymmetric two-sided GSPRT, [Statistics](statistics.md)):
 A suite is **better** when the gain test accepts H1, **worse** when the regression test accepts
 H1, **neutral** when both accept H0, **undecided** at `--max-fights` (per suite).
 
+A suite is **same** when its first `--same-pairs` pairs (default 24; 0 turns it off) are all
+perfect mirrors: in each pair, the fight with the candidate on side 1 and the one with the
+baseline on side 1 are the same fight — same winning side, turns, and, side by side, operations,
+AI runs, most expensive run, errors (and battle royale ranks). The pair's fights differ only by
+which AI controls which side, so that is the candidate making the baseline's moves for the
+baseline's operations: the change does not touch this suite's fights (e.g. a team-size branch
+the suite never takes), and the tests would only reach neutral after ~200 split pairs. A single
+pair that is not a mirror (even by one operation) and the suite runs the tests as usual. A same
+suite counts as neutral below (neither better nor worse); its pairs are pooled like any other.
+
 | Outcome | Rule | Exit code |
 |---|---|---|
 | accepted | no suite worse, every suite decided, and better on at least one suite **or** an overall gain: the 95 % interval of the Elo difference over the pairs of every suite pooled is above 0 | 0 |
-| rejected | a suite is worse (the remaining suites are not played), or neutral everywhere without an overall gain | 2 |
+| rejected | a suite is worse (the remaining suites are not played), or neutral or same everywhere without an overall gain | 2 |
 | inconclusive | a suite undecided (raise `--max-fights`) | 3 |
 | unchanged | the candidate's files are the accepted version's: nothing played | 0 |
 | cancelled | Ctrl-C | 3 |

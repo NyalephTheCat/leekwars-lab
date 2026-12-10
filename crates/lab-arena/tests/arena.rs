@@ -73,6 +73,7 @@ fn sequential_match_finds_the_fighter() {
             max_pairs: 400,
             round: 7,
             cores: Default::default(),
+            same_after: None,
         };
         let mut rounds = 0;
         let report = arena
@@ -140,6 +141,7 @@ fn fixed_match_and_scorecard() {
         max_pairs: 6,
         round: 4,
         cores: Default::default(),
+        same_after: None,
     };
     let report = arena
         .run_match(&a, &b, &rec, &suite, &options, &mut |_| {})
@@ -266,6 +268,7 @@ fn cores_overrides_follow_each_ai() {
             a: Some(3),
             b: Some(1),
         },
+        same_after: None,
     };
     let report = arena
         .run_match(&a, &b, &rec, &suite, &options, &mut |_| {})
@@ -310,4 +313,97 @@ fn cores_overrides_follow_each_ai() {
         )
         .unwrap();
     assert!(all.is_empty());
+}
+
+#[test]
+fn identical_fights_end_a_gate_suite_as_same() {
+    use lab_arena::gate::{Gate, GateParams, run_gate};
+    use lab_arena::{SuiteOutcome, runner::mirrored};
+    use lab_ledger::GateStatus;
+
+    let Some(pg) = TempCluster::or_skip("identical_fights_end_a_gate_suite_as_same") else {
+        return;
+    };
+    let mut ledger = Ledger::connect(&pg.conn_string()).unwrap();
+    add_ai(&mut ledger, "fighter", FIGHTER);
+    // Another bundle making the same moves for the same operations.
+    add_ai(
+        &mut ledger,
+        "commented",
+        &format!("// a comment\n{FIGHTER}"),
+    );
+    // The same moves, more operations.
+    add_ai(
+        &mut ledger,
+        "slower",
+        &format!("var x = 0;\nfor (var i = 0; i < 10; i++) {{ x += i; }}\n{FIGHTER}"),
+    );
+    add_ai(&mut ledger, "idle", IDLE);
+    let suite = SuiteFile::from_toml(SUITE).unwrap().resolve(None).unwrap();
+    ledger
+        .put_suite(&suite.name, &suite.hash(), "solo", &suite.to_json(), None)
+        .unwrap();
+    let data = data();
+    let mut arena = Arena::new(&mut ledger, &data, 2, Mode::Jit, Cancel::new()).unwrap();
+    let base = arena.load_ai("fighter").unwrap();
+    let suites = [arena.load_suite("test-duel").unwrap()];
+    let params = GateParams {
+        max_pairs: 40,
+        round: 16,
+        same_pairs: 10,
+        ..GateParams::default()
+    };
+    let gate = |arena: &mut Arena<'_>, candidate: &str, params: GateParams| {
+        let cand = arena.load_ai(candidate).unwrap();
+        let gate = Gate {
+            name: "toy",
+            candidate: &cand,
+            candidate_rev: None,
+            candidate_commit: None,
+            baseline: &base,
+            suites: &suites,
+            params,
+        };
+        run_gate(arena, &gate, &mut |_| {}).unwrap()
+    };
+
+    // Identical fights: same after exactly `same_pairs` pairs (not a round of 16), all split.
+    let same = gate(&mut arena, "commented", params);
+    assert_eq!(same.suites[0].outcome, SuiteOutcome::Same, "{same:#?}");
+    assert_eq!(same.suites[0].pentanomial.0, [0, 0, 10, 0, 0]);
+    assert_eq!(same.status, GateStatus::Rejected);
+    assert!(same.reason.starts_with("no gain: same on every suite"));
+    let fights = arena
+        .ledger()
+        .fights(
+            &FightQuery {
+                match_ids: Some(same.match_ids.clone()),
+                ..Default::default()
+            },
+            Versions::Strict,
+        )
+        .unwrap();
+    assert_eq!(fights.len(), 20);
+    let rows: Vec<_> = fights.into_iter().map(|f| f.fight).collect();
+    assert!(
+        rows.chunks(2)
+            .all(|p| mirrored(&[p[0].clone(), p[1].clone()]))
+    );
+
+    // Same moves but not the same operations: not a mirror, the test runs to its limit.
+    let slower = gate(&mut arena, "slower", params);
+    assert_eq!(slower.suites[0].outcome, SuiteOutcome::Undecided);
+    assert_eq!(slower.suites[0].estimate.pairs, 40);
+
+    // Different moves: the test decides as usual.
+    let worse = gate(
+        &mut arena,
+        "idle",
+        GateParams {
+            max_pairs: 400,
+            ..params
+        },
+    );
+    assert_eq!(worse.suites[0].outcome, SuiteOutcome::Worse);
+    assert!(worse.suites[0].estimate.pairs > 10);
 }

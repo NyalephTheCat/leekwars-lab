@@ -60,6 +60,7 @@ fn native_ai_plays_matches_and_is_versioned() {
             max_pairs: 6,
             round: 4,
             cores: Default::default(),
+            same_after: None,
         };
         let report = arena
             .run_match(&a, &b, &rec, &suite, &options, &mut |_| {})

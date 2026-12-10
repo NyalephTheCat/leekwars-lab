@@ -698,6 +698,7 @@ fn run_match(args: MatchArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         max_pairs: args.fixed.unwrap_or(args.max_fights / 2),
         round: round(&args.run, arena.threads()),
         cores,
+        same_after: None,
     };
     if !json {
         eprintln!(
@@ -798,6 +799,7 @@ fn scorecard(args: ScorecardArgs, ledger: &mut Ledger, json: bool) -> Result<()>
                     max_pairs: args.pairs,
                     round: round(&args.run, arena.threads()),
                     cores: Default::default(),
+                    same_after: None,
                 };
                 let report = arena.run_match(&a, &b, &suite_rec, &suite, &options, &mut |_| {})?;
                 if !json {
@@ -890,6 +892,7 @@ fn matrix(args: MatrixArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
                     max_pairs: args.pairs,
                     round: round(&args.run, arena.threads()),
                     cores: Default::default(),
+                    same_after: None,
                 };
                 let r =
                     arena.run_match(&loaded[i], &loaded[j], &rec, &suite, &options, &mut |_| {})?;

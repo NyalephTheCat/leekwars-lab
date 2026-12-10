@@ -73,6 +73,12 @@ pub struct MatchOptions {
     /// parameters; ledger-wide aggregates skip such matches).
     #[serde(default, skip_serializing_if = "Cores::is_none")]
     pub cores: Cores,
+    /// Stop with [`Verdict::Identical`] once this many pairs are played and every one of them
+    /// was a perfect mirror ([`mirrored`]): A and B played the same fights, so no number of
+    /// pairs can tell them apart. A single pair that is not a mirror turns the check off for
+    /// the rest of the match (which then runs as without it). `None` (or 0): never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_after: Option<u32>,
 }
 
 /// Where a running match stands (after each round).
@@ -313,6 +319,25 @@ pub fn outcome(points: f64) -> std::cmp::Ordering {
 /// royale, A's score from the finishing ranks ([`lab_ledger::royale_score`]).
 pub fn a_points(f: &FightRow) -> f64 {
     f.side_points(usize::from(f.swapped))
+}
+
+/// Whether the two fights of a pair are one fight played twice: A and B swapped sides between
+/// them, and side by side they have the same winner, turns, operations, AI runs, most
+/// expensive run, errors and (battle royales) finishing ranks. Since a pair's fights differ
+/// only by which AI controls which side, that is what AIs making the same moves produce;
+/// AIs that differ anywhere in the fight (even by a few operations) do not.
+pub fn mirrored(pair: &[FightRow; 2]) -> bool {
+    let [x, y] = pair;
+    x.swapped != y.swapped
+        && (x.ai_side1, x.ai_side2) == (y.ai_side2, y.ai_side1)
+        && (x.pair_index, x.seed) == (y.pair_index, y.seed)
+        && x.winner == y.winner
+        && x.turns == y.turns
+        && x.ops == y.ops
+        && x.runs == y.runs
+        && x.max_ops == y.max_ops
+        && x.errors == y.errors
+        && x.ranks == y.ranks
 }
 
 fn ratio(a: i64, b: i64) -> f64 {
@@ -645,11 +670,18 @@ impl<'a> Arena<'a> {
         let mut next = 0u32;
         let mut verdict = None;
         let round = options.round.max(1);
+        let same_after = options.same_after.filter(|&k| k > 0);
+        // Every pair so far a mirror (while the check is on).
+        let mut all_mirrored = same_after.is_some();
         let status = loop {
             if self.cancel.is_cancelled() {
                 break MatchStatus::Cancelled;
             }
-            let count = round.min(options.max_pairs.saturating_sub(next));
+            let mut count = round.min(options.max_pairs.saturating_sub(next));
+            if all_mirrored && let Some(k) = same_after.filter(|&k| next < k) {
+                // Look again right at the `same_after`th pair.
+                count = count.min(k - next);
+            }
             if count == 0 {
                 break MatchStatus::Undecided;
             }
@@ -701,6 +733,13 @@ impl<'a> Arena<'a> {
                     let points = a_points(&pair[0]) + a_points(&pair[1]);
                     if let Some(v) = t.push(points) {
                         verdict = Some(v);
+                        break;
+                    }
+                }
+                if all_mirrored {
+                    all_mirrored = mirrored(&pair);
+                    if all_mirrored && same_after.is_some_and(|k| next >= k) {
+                        verdict = Some(Verdict::Identical);
                         break;
                     }
                 }
@@ -842,5 +881,72 @@ pub fn fight_row(
         ],
         duration_us: i64::try_from(s.elapsed.as_micros()).unwrap_or(i64::MAX),
         ranks: ranks.filter(|_| royale),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Pair 3's fight with A (id 1) against B (id 2), `swapped` or not.
+    fn fight(swapped: bool) -> FightRow {
+        FightRow {
+            pair_index: 3,
+            swapped,
+            seed: 77,
+            fight_type: "team".into(),
+            ai_side1: if swapped { 2 } else { 1 },
+            ai_side2: if swapped { 1 } else { 2 },
+            winner: 1,
+            turns: 17,
+            ops: [1_200_000, 950_000],
+            runs: [40, 38],
+            max_ops: [60_000, 51_000],
+            errors: [0, 0],
+            duration_us: 1234,
+            ranks: None,
+        }
+    }
+
+    #[test]
+    fn mirrored_pairs() {
+        let pair = [fight(false), fight(true)];
+        assert!(mirrored(&pair));
+        // Wall time is not part of the fight.
+        let mut p = pair.clone();
+        p[1].duration_us = 999_999;
+        assert!(mirrored(&p));
+        // Each difference breaks the mirror, however small.
+        let changes: [fn(&mut FightRow); 10] = [
+            |f| f.winner = 2,
+            |f| f.winner = 0,
+            |f| f.turns += 1,
+            |f| f.ops[0] += 1,
+            |f| f.ops[1] -= 1,
+            |f| f.runs[1] += 1,
+            |f| f.max_ops[0] += 1,
+            |f| f.errors[1] = 1,
+            |f| f.ranks = Some(vec![1, 2]),
+            |f| f.seed += 1,
+        ];
+        for change in changes {
+            let mut p = pair.clone();
+            change(&mut p[1]);
+            assert!(!mirrored(&p));
+        }
+        // The same AI on the same side twice is not a pair of a match.
+        assert!(!mirrored(&[fight(false), fight(false)]));
+        // Same result but the sides' operations exchanged: A did on side 1 what B did on side 2.
+        let mut p = pair.clone();
+        p[1].ops.swap(0, 1);
+        assert!(!mirrored(&p));
+        // Battle royales: the same ranks slot by slot.
+        let mut p = pair.clone();
+        for f in &mut p {
+            f.ranks = Some(vec![2, 1, 4, 3]);
+        }
+        assert!(mirrored(&p));
+        p[1].ranks = Some(vec![1, 2, 4, 3]);
+        assert!(!mirrored(&p));
     }
 }

@@ -422,6 +422,7 @@ impl<'t, 'a> Tuner<'t, 'a> {
             max_pairs: confirm.max_pairs,
             round: self.round,
             cores: Default::default(),
+            same_after: None,
         };
         let report = self.arena.run_match_from(
             &tuned,
@@ -477,6 +478,7 @@ impl<'t, 'a> Tuner<'t, 'a> {
             max_pairs: ctx.config.pairs,
             round: self.round,
             cores: Default::default(),
+            same_after: None,
         };
         let r = self.arena.run_match_from(
             a,

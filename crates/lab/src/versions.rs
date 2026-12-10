@@ -89,6 +89,10 @@ pub struct GateArgs {
     /// Fights per suite at most (undecided beyond).
     #[arg(long, default_value_t = 20_000)]
     max_fights: u32,
+    /// A suite is `same` (neither better nor worse) once this many pairs were all perfect
+    /// mirrors: the candidate and the baseline played identical fights (0: never).
+    #[arg(long, default_value_t = 24)]
+    same_pairs: u32,
     /// Accept the revision without playing (set the baseline by hand).
     #[arg(long, conflicts_with = "status")]
     accept: bool,
@@ -360,6 +364,7 @@ pub fn gate(args: GateArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         beta: args.beta,
         max_pairs: (args.max_fights / 2).max(1),
         round: 0,
+        same_pairs: args.same_pairs,
     };
     params.validate()?;
     let data = load_data(args.run.data.as_deref())?;
@@ -388,8 +393,17 @@ pub fn gate(args: GateArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             arena.engine().key(),
         );
         eprintln!(
-            "per suite: better if ≥ {:+} Elo, worse if ≤ {:+} Elo (α={} β={}), at most {} fights",
-            params.elo1, params.elo0, params.alpha, params.beta, args.max_fights
+            "per suite: better if ≥ {:+} Elo, worse if ≤ {:+} Elo (α={} β={}), at most {} fights{}",
+            params.elo1,
+            params.elo0,
+            params.alpha,
+            params.beta,
+            args.max_fights,
+            if params.same_pairs > 0 {
+                format!(", same after {} identical pairs", params.same_pairs)
+            } else {
+                String::new()
+            }
         );
     }
     let gate = Gate {

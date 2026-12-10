@@ -7,13 +7,18 @@
 //! - **better**: the gain test (H0 `d = 0` against H1 `d = elo1`, default +5) accepts H1;
 //! - **worse**: the regression test (H0 `d = 0` against H1 `d = elo0`, default −5) accepts H1;
 //! - **neutral**: both accept H0 (neither a gain of `elo1` nor a loss of `−elo0`);
+//! - **same**: the first [`GateParams::same_pairs`] pairs were all perfect mirrors
+//!   ([`crate::runner::mirrored`]: the candidate and the baseline played the same fights), so
+//!   the change does not touch this suite's fights and the test cannot tell them apart; a
+//!   single pair that is not a mirror and the test runs as usual;
 //! - **undecided**: the fight limit came first.
 //!
 //! The candidate is **accepted** when no suite is worse, every suite decided, and it is better
 //! on at least one suite or **overall** — the 95 % interval of its Elo difference over the pairs
 //! of every suite pooled lies above 0. It is **rejected** as soon as a suite is worse (the
-//! remaining suites are not played) or when every suite is neutral without an overall gain, and
-//! **inconclusive** when a suite is undecided.
+//! remaining suites are not played) or when every suite is neutral or same without an overall
+//! gain, and **inconclusive** when a suite is undecided. A same suite counts as a neutral one
+//! (neither better nor worse).
 
 use lab_ledger::{AcceptedRecord, GateStatus, NewGate, SuiteRecord};
 use serde::{Deserialize, Serialize};
@@ -40,6 +45,10 @@ pub struct GateParams {
     pub max_pairs: u32,
     /// Pairs per round (does not change results).
     pub round: u32,
+    /// A suite is same after this many pairs that were all perfect mirrors (0: never). Gates
+    /// recorded before it existed read as 0.
+    #[serde(default)]
+    pub same_pairs: u32,
 }
 
 impl Default for GateParams {
@@ -51,6 +60,7 @@ impl Default for GateParams {
             beta: 0.05,
             max_pairs: 10_000,
             round: 64,
+            same_pairs: 24,
         }
     }
 }
@@ -101,6 +111,8 @@ pub enum SuiteOutcome {
     Better,
     /// Neither stronger by the gain bound nor weaker by the regression bound.
     Neutral,
+    /// Played the same fights as the baseline (neither better nor worse).
+    Same,
     /// Weaker by the regression bound.
     Worse,
     /// The fight limit came before a decision.
@@ -116,6 +128,7 @@ impl SuiteOutcome {
             Some(Verdict::AStronger) => SuiteOutcome::Better,
             Some(Verdict::BStronger) => SuiteOutcome::Worse,
             Some(Verdict::NoDifference) => SuiteOutcome::Neutral,
+            Some(Verdict::Identical) => SuiteOutcome::Same,
             None if report.status == lab_ledger::MatchStatus::Cancelled => SuiteOutcome::Cancelled,
             None => SuiteOutcome::Undecided,
         }
@@ -126,6 +139,7 @@ impl SuiteOutcome {
         match self {
             SuiteOutcome::Better => "better",
             SuiteOutcome::Neutral => "neutral",
+            SuiteOutcome::Same => "same",
             SuiteOutcome::Worse => "worse",
             SuiteOutcome::Undecided => "undecided",
             SuiteOutcome::Cancelled => "cancelled",
@@ -250,8 +264,17 @@ pub fn decide(results: &[SuiteResult], planned: usize) -> Decision {
         (
             GateStatus::Rejected,
             format!(
-                "no gain: neutral on every suite, overall {:+.1} Elo [{:+.1}, {:+.1}]",
-                overall.elo, overall.elo_low, overall.elo_high
+                "no gain: {} on every suite, overall {:+.1} Elo [{:+.1}, {:+.1}]",
+                if !has(SuiteOutcome::Same) {
+                    "neutral"
+                } else if has(SuiteOutcome::Neutral) {
+                    "neutral or same"
+                } else {
+                    "same"
+                },
+                overall.elo,
+                overall.elo_low,
+                overall.elo_high
             ),
         )
     };
@@ -381,6 +404,7 @@ pub fn run_gate(
         max_pairs: gate.params.max_pairs,
         round: gate.params.round,
         cores: Default::default(),
+        same_after: Some(gate.params.same_pairs).filter(|&k| k > 0),
     };
     for (record, suite) in gate.suites {
         let played = arena.run_match(
@@ -502,6 +526,47 @@ mod tests {
             GateStatus::Inconclusive
         );
         assert_eq!(decide(&[], 0).status, GateStatus::Inconclusive);
+    }
+
+    #[test]
+    fn same_counts_as_neutral() {
+        use SuiteOutcome::*;
+        let even = [10, 40, 100, 40, 10];
+        // Identical fights: every pair split.
+        let mirror = [0, 0, 24, 0, 0];
+        let d = |r: &[SuiteResult]| decide(r, r.len());
+        assert_eq!(
+            d(&[result("a", Better, even), result("b", Same, mirror)]).status,
+            GateStatus::Accepted
+        );
+        assert_eq!(
+            d(&[result("a", Same, mirror), result("b", Worse, even)]).status,
+            GateStatus::Rejected
+        );
+        assert_eq!(
+            d(&[result("a", Same, mirror), result("b", Undecided, even)]).status,
+            GateStatus::Inconclusive
+        );
+        let all_same = d(&[result("a", Same, mirror), result("b", Same, mirror)]);
+        assert_eq!(all_same.status, GateStatus::Rejected);
+        assert!(all_same.reason.starts_with("no gain: same on every suite"));
+        let mixed = d(&[result("a", Neutral, even), result("b", Same, mirror)]);
+        assert_eq!(mixed.status, GateStatus::Rejected);
+        assert!(mixed.reason.starts_with("no gain: neutral or same"));
+        // A gain over the pooled pairs still accepts.
+        let many = [10, 35, 100, 45, 10].map(|n| n * 40);
+        assert_eq!(
+            d(&[result("a", Neutral, many), result("b", Same, mirror)]).status,
+            GateStatus::Accepted
+        );
+        // The verdict maps to the outcome; old gates (no `same_pairs`) never stop early.
+        assert_eq!(SuiteOutcome::Same.as_str(), "same");
+        let old: GateParams = serde_json::from_value(serde_json::json!({
+            "elo0": -5.0, "elo1": 5.0, "alpha": 0.05, "beta": 0.05, "max_pairs": 100, "round": 8
+        }))
+        .unwrap();
+        assert_eq!(old.same_pairs, 0);
+        assert_eq!(GateParams::default().same_pairs, 24);
     }
 
     #[test]
