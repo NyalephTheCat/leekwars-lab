@@ -397,7 +397,7 @@ impl<'t, 'a> Tuner<'t, 'a> {
                 }
                 let values = tunables.values(&state.result());
                 let bundle = tunables.apply(&base_bundle, &values)?;
-                let label = format!("{}-tune{run_id}", run.ai_label);
+                let label = tuned_name(&run.ai_label, run_id);
                 let name = (label.len() <= 64).then_some(label.as_str());
                 let (rec, _) = self.arena.ledger().put_ai(&bundle, name, None)?;
                 let tuned = tunables.values_json(&values);
@@ -656,4 +656,39 @@ struct Ctx<'c> {
 
 fn json_error(e: serde_json::Error) -> Error {
     Error::Invalid(format!("stored run: {e}"))
+}
+
+/// The ledger name of a tuned AI: the tuned AI's label with `-tune<run>`, every character the
+/// ledger refuses in names (`@` of versioned refs such as `sprout@cad3b50`, `:` and `/` of
+/// `git:` refs) replaced by `-`.
+fn tuned_name(ai_label: &str, run_id: i64) -> String {
+    let base: String = ai_label
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let base = base.trim_start_matches(['-', '_', '.']);
+    let base = if base.is_empty() { "ai" } else { base };
+    format!("{base}-tune{run_id}")
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::tuned_name;
+
+    #[test]
+    fn tuned_names_are_valid_ledger_names() {
+        assert_eq!(tuned_name("sprout", 4), "sprout-tune4");
+        assert_eq!(tuned_name("sprout@cad3b50", 4), "sprout-cad3b50-tune4");
+        assert_eq!(
+            tuned_name("git:../verdant@HEAD~2", 7),
+            "git-..-verdant-HEAD-2-tune7"
+        );
+        assert_eq!(tuned_name("@", 1), "ai-tune1");
+    }
 }
