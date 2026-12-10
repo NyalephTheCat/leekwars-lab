@@ -171,3 +171,65 @@ fn fixed_match_and_scorecard() {
         12
     );
 }
+
+#[test]
+fn profile_of_an_ai() {
+    let Some(pg) = TempCluster::or_skip("profile_of_an_ai") else {
+        return;
+    };
+    let mut ledger = Ledger::connect(&pg.conn_string()).unwrap();
+    let phased = "function phase_aim() { return getNearestEnemy() }\n\
+        function phase_shoot(e) { while (useWeapon(e) == USE_SUCCESS) {} }\n\
+        var e = phase_aim()\nsetWeapon(37)\nmoveToward(e)\nphase_shoot(e)\n";
+    add_ai(&mut ledger, "phased", phased);
+    add_ai(&mut ledger, "fighter", FIGHTER);
+    let suite = SuiteFile::from_toml(SUITE).unwrap().resolve(None).unwrap();
+    ledger
+        .put_suite(&suite.name, &suite.hash(), "solo", &suite.to_json(), None)
+        .unwrap();
+    let data = data();
+    let mut arena = Arena::new(&mut ledger, &data, 2, Mode::Jit, Cancel::new()).unwrap();
+    let a = arena.load_ai("phased").unwrap();
+    let b = arena.load_ai("fighter").unwrap();
+    let (_, suite) = arena.load_suite("test-duel").unwrap();
+    let options = lab_arena::ProfileOptions {
+        fights: 3,
+        entity: lab_arena::EntityChoice::Mine,
+        phases: Vec::new(),
+    };
+    let r = arena.profile(&a, &b, &suite, &options).unwrap();
+    assert_eq!((r.fights, r.failed, r.leeks), (3, 0, 3));
+    // Every operation attributed: the fights recorded the same own-turn operations.
+    assert!(r.turn_runs.runs > 0);
+    assert_eq!(r.recorded_turn_ops, r.turn_runs.ops);
+    assert_eq!(r.total_ops, r.turn_runs.ops);
+    assert_eq!(
+        r.functions.iter().map(|f| f.self_ops).sum::<i64>(),
+        r.total_ops
+    );
+    assert_eq!(r.lines.iter().map(|l| l.self_ops).sum::<i64>(), r.total_ops);
+    let run = r.functions.iter().find(|f| f.name == "<run>").unwrap();
+    assert_eq!(run.inclusive_ops, r.total_ops);
+    // Phases, in order of definition, each once per turn.
+    let names: Vec<&str> = r.phases.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["phase_aim", "phase_shoot"]);
+    assert!(r.phases.iter().all(|p| p.turns == r.per_turn.turns));
+    let shoot = r
+        .lines
+        .iter()
+        .find(|l| l.function == "phase_shoot")
+        .unwrap();
+    assert_eq!(shoot.line, 2);
+    assert_eq!(
+        shoot.source.as_deref(),
+        Some("function phase_shoot(e) { while (useWeapon(e) == USE_SUCCESS) {} }")
+    );
+    assert!(r.per_turn.max <= 1_000_000 && r.per_turn.mean > 0.0);
+    // The second leek of a one-leek side: nothing profiled.
+    let options = lab_arena::ProfileOptions {
+        entity: lab_arena::EntityChoice::Nth(1),
+        ..options
+    };
+    let r = arena.profile(&a, &b, &suite, &options).unwrap();
+    assert_eq!((r.leeks, r.total_ops), (0, 0));
+}
