@@ -179,10 +179,43 @@ fn ledger_round_trip_and_version_refusal() {
         8
     );
 
+    // A match overriding cores: only read by id, never in ledger-wide queries.
+    let cores = ledger
+        .create_match(&NewMatch {
+            kind: MatchKind::Fixed,
+            ai_a: a.id,
+            ai_b: b2.id,
+            suite_id: s2.id,
+            data_version_id: d,
+            engine_version_id: e1,
+            ai_mode: "interpreter".into(),
+            threads: 2,
+            params: json!({"pairs": 1, "cores": {"a": 3}}),
+        })
+        .unwrap();
+    ledger
+        .add_fights(
+            cores,
+            &[
+                fight(0, false, a.id, b2.id, 1),
+                fight(0, true, a.id, b2.id, 1),
+            ],
+        )
+        .unwrap();
+    assert_eq!(
+        ledger.fights(&query, Versions::AllowMixed).unwrap().len(),
+        8
+    );
+    let by_id = FightQuery {
+        match_ids: Some(vec![cores]),
+        ..Default::default()
+    };
+    assert_eq!(ledger.fights(&by_id, Versions::Strict).unwrap().len(), 2);
+
     let m = ledger.match_by_id(ids[0]).unwrap();
     assert_eq!((m.fights, m.status.as_str()), (4, "undecided"));
     assert_eq!(m.ai_a_label, "alpha");
-    assert_eq!(ledger.matches(Some(a.id), 10).unwrap().len(), 2);
+    assert_eq!(ledger.matches(Some(a.id), 10).unwrap().len(), 3);
 
     let sc = ledger
         .put_scorecard(a.id, Some((d, e1)), &ids[..1], &json!({"rows": []}))

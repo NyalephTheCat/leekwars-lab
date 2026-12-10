@@ -1012,6 +1012,8 @@ impl Ledger {
 
     /// Fights matching `query`, in (match, pair, side) order. With [`Versions::Strict`], fails
     /// with [`Error::MixedVersions`] when they come from more than one (data, engine) pair.
+    /// Without `match_ids`, fights of matches that override the leeks' cores (`cores` in
+    /// their parameters) are left out: they are not comparable with the suite's builds.
     pub fn fights(
         &mut self,
         query: &FightQuery,
@@ -1029,6 +1031,7 @@ impl Ledger {
                AND ($2::bigint IS NULL OR f.ai_side1 = $2 OR f.ai_side2 = $2)
                AND ($3::integer IS NULL OR m.suite_id = $3)
                AND ($4::bigint[] IS NULL OR f.match_id = ANY($4))
+               AND ($4::bigint[] IS NOT NULL OR m.params->'cores' IS NULL)
              ORDER BY f.match_id, f.pair_index, f.swapped",
             &[
                 &query.ai,
