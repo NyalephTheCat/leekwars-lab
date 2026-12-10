@@ -1,6 +1,7 @@
 //! `lab`: the command line of the Leek Wars lab (unofficial). A thin front-end over
 //! `lab-ledger` and `lab-arena`; see `docs/cli.md`.
 
+mod boss;
 mod jobs;
 mod loadout;
 mod plan;
@@ -95,6 +96,11 @@ enum Command {
     /// Regression gate: a revision of a registered AI against its last accepted version on
     /// each suite; accepted versions form its lineage (`--status`, `--accept`).
     Gate(Box<versions::GateArgs>),
+    /// Boss fights: an account's leeks against a boss's mobs (win rates, item search).
+    Boss {
+        #[command(subcommand)]
+        action: boss::BossAction,
+    },
 }
 
 #[derive(Subcommand)]
@@ -338,6 +344,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Jobs { action } => jobs::jobs(action, &mut connect(cli.db.as_deref())?, json),
         Command::Plan { action } => plan::plan(action, cli.db.as_deref(), json),
         Command::Gate(args) => versions::gate(*args, &mut connect(cli.db.as_deref())?, json),
+        Command::Boss { action } => boss::boss(action, &mut connect(cli.db.as_deref())?, json),
     }
 }
 

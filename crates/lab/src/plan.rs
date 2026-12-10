@@ -130,7 +130,7 @@ pub struct PriceArgs {
 }
 
 impl PriceArgs {
-    fn prices(&self) -> Result<Prices> {
+    pub(crate) fn prices(&self) -> Result<Prices> {
         Ok(Prices {
             habs_per_crystal: self.habs_per_crystal,
             craft: !self.no_craft,
@@ -341,9 +341,9 @@ struct LeekEntry {
     target: Option<PathBuf>,
 }
 
-struct Account {
-    inventory: Inventory,
-    leeks: Vec<LeekChange>,
+pub(crate) struct Account {
+    pub(crate) inventory: Inventory,
+    pub(crate) leeks: Vec<LeekChange>,
 }
 
 fn data_path(path: Option<&Path>) -> Result<PathBuf> {
@@ -356,7 +356,7 @@ fn data_path(path: Option<&Path>) -> Result<PathBuf> {
     })
 }
 
-fn read_account(path: &Path, items: &Items) -> Result<Account> {
+pub(crate) fn read_account(path: &Path, items: &Items) -> Result<Account> {
     let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
     let file: AccountFile = toml::from_str(&text).with_context(|| path.display().to_string())?;
     let dir = path.parent().unwrap_or(Path::new("."));
@@ -562,7 +562,7 @@ pub fn plan(action: PlanAction, db: Option<&str>, json: bool) -> Result<()> {
     }
 }
 
-fn print_check(check: &AccountCheck, items: &Items, json: bool) -> Result<()> {
+pub(crate) fn print_check(check: &AccountCheck, items: &Items, json: bool) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(check)?);
         return Ok(());
@@ -597,12 +597,12 @@ fn print_check(check: &AccountCheck, items: &Items, json: bool) -> Result<()> {
     Ok(())
 }
 
-struct Fights {
-    data: lab_arena::GameData,
-    items: Items,
+pub(crate) struct Fights {
+    pub(crate) data: lab_arena::GameData,
+    pub(crate) items: Items,
 }
 
-fn fights(run: &RunArgs) -> Result<Fights> {
+pub(crate) fn fights(run: &RunArgs) -> Result<Fights> {
     if run.distributed {
         bail!("plan commands do not run distributed; drop --distributed");
     }

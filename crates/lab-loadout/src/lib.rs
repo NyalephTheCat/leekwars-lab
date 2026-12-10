@@ -29,6 +29,7 @@
 
 pub mod alter;
 pub mod avail;
+pub mod boss;
 pub mod counter;
 pub mod descriptor;
 pub mod eval;
