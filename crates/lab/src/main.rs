@@ -6,6 +6,7 @@ mod jobs;
 mod loadout;
 mod plan;
 mod print;
+mod profile;
 mod tune;
 mod versions;
 
@@ -101,6 +102,9 @@ enum Command {
         #[command(subcommand)]
         action: boss::BossAction,
     },
+    /// Operation profile of an AI over a suite's fights: the functions and source lines that
+    /// spend its operations, per run and per turn (interpreter).
+    Profile(Box<profile::ProfileArgs>),
 }
 
 #[derive(Subcommand)]
@@ -345,6 +349,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Plan { action } => plan::plan(action, cli.db.as_deref(), json),
         Command::Gate(args) => versions::gate(*args, &mut connect(cli.db.as_deref())?, json),
         Command::Boss { action } => boss::boss(action, &mut connect(cli.db.as_deref())?, json),
+        Command::Profile(args) => profile::profile(*args, &mut connect(cli.db.as_deref())?, json),
     }
 }
 

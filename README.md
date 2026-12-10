@@ -13,7 +13,7 @@ multi-repo project described in [leekwars-dev](https://github.com/NyalephTheCat/
 | [`lab-tune`](crates/lab-tune) | Tuning of an AI's `@tune` constants: annotations, substitution into new bundles, SPSA and CEM over paired fights, resumable runs in the ledger, confirmation on held-out pairs |
 | [`lab-jobs`](crates/lab-jobs) | Distributed execution over the ledger: job queue with leases and heartbeats (`FOR UPDATE SKIP LOCKED`), workers on several machines refusing other engine builds, a coordinator that keeps matches decided exactly as locally |
 | [`lab-search`](crates/lab-search) | Native AIs over the engine's step API: a scripted rusher, a greedy baseline, beam search over a turn's actions and Monte-Carlo search across turns, with a hand-written evaluation; `native:<spec>` contestants versioned as pseudo-bundles ([docs/search.md](docs/search.md)) |
-| `lab` | Command line: `db`, `ai` (folders, git repositories and their versions), `suite`, `match`, `scorecard`, `matrix`, `results`, `tune`, `loadout`, `worker`, `jobs`, `plan`, `gate` |
+| `lab` | Command line: `db`, `ai` (folders, git repositories and their versions), `suite`, `match`, `scorecard`, `matrix`, `results`, `tune`, `loadout`, `worker`, `jobs`, `plan`, `gate`, `boss`, `profile` |
 
 Fights run on [`leekwars-batch`](https://github.com/NyalephTheCat/leekwars-generator) (the
 generator's parallel batch runner) with the interpreter, the JIT or native AI plugins.
@@ -44,6 +44,9 @@ With `--distributed`, matches, scorecards and tuning queue their fights in the l
 ([docs/jobs.md](docs/jobs.md)). AIs can also be read from any git revision
 (`mine@HEAD~3`, no checkout), and `lab gate` accepts a new version only if it does not regress
 against the last accepted one on any suite ([docs/versions.md](docs/versions.md)).
+`lab profile` plays a suite's fights with an AI's leeks profiled by the interpreter and shows
+which functions and source lines spend its operations, per turn and against the budget
+([docs/cli.md](docs/cli.md#operation-profiles)).
 
 ## Development
 

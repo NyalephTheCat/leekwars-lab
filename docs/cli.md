@@ -84,6 +84,43 @@ lab matrix <A> <B> [<C>…] --suite S [--pairs 50] [--from-ledger [--allow-mixed
 fights already stored — and prints and stores the scorecard. `matrix` plays every couple of AIs
 and prints the score matrix with Bradley–Terry ratings.
 
+## Operation profiles
+
+```sh
+lab profile <AI> --suite S [--vs B] [--fights 20] [--entity mine|K] [--top 40] [--lines]
+            [--phases f,g] [--out report.json] [fight options]
+```
+
+Plays `--fights` fights of the suite (pairs in order, the AI on side 1 then on side 2, against
+`--vs`, by default itself) and profiles the AI's leeks (`--entity mine`, or only its K-th leek):
+the interpreter attributes every operation they spend to the LeekScript function and source
+line that spent it (leekscript-rs `docs/profiling.md`). The opponent runs in the chosen mode
+(`--jit`, `--plugin`); the profiled AI always runs interpreted, and the fights are the same as
+in a match. Nothing is stored in the ledger.
+
+The report gives:
+
+- the operations of every run of the AI objects (own turns, summons' turns, plant awakenings,
+  hooks) and their distribution **per own turn** (mean, p50, p95, max) against the budget
+  (cores × 1,000,000; turns that ran out of operations);
+- per **function** (`f`, `Class.method`, `Class.constructor`, `lambda@file:line`, `<main>` for
+  the top-level code, `<run>` for the whole run): self operations (its own code, library and
+  fight functions it calls included) and inclusive operations (calls included, recursion
+  counted once), their share of the total, the mean per own turn, the p95 of a turn's
+  inclusive operations, calls per turn and where it is defined, sorted by self operations;
+- **phases**: functions named `phase_*` (or `--phases`), their inclusive operations per own
+  turn — name the steps of a turn `phase_scan`, `phase_move`… to see what each costs;
+- with `--lines`, the hottest **source lines** (self and inclusive operations, statements
+  started, the line's text).
+
+`--top N` limits the tables; `--out FILE` writes the whole report (every function and line) as
+JSON, `--json` prints it.
+
+```sh
+lab profile sprout@HEAD --suite private-solo --fights 20 --lines
+lab profile sprout@worktree --suite ait8-r4-8v8 --fights 4 --entity 1 --out prof.json
+```
+
 ## Regression gate
 
 ```sh
