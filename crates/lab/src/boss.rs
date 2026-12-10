@@ -30,10 +30,11 @@ pub struct PartyArgs {
     /// The boss (`nasu_samurai`, `fennel_king`, `evil_pumpkin`, `fennel_pumpkin`, or its id).
     #[arg(long)]
     boss: String,
-    /// The account file (`lab plan` format).
-    #[arg(long)]
-    account: PathBuf,
-    /// The leeks of the party, in slot order (default: every leek of the account, its order).
+    /// The account file (`lab plan` format); repeat it for a party of several farmers' leeks
+    /// (8 leeks at most, every leek driven by the same AI).
+    #[arg(long = "account", required = true)]
+    accounts: Vec<PathBuf>,
+    /// The leeks of the party, in slot order (default: every leek of the accounts, in order).
     #[arg(long, value_delimiter = ',')]
     leeks: Vec<String>,
     /// Replace a leek's loadout: `name=file.toml` (repeatable).
@@ -108,41 +109,57 @@ pub fn boss(action: BossAction, ledger: &mut Ledger, json: bool) -> Result<()> {
     }
 }
 
+/// A party slot: (account, leek of that account).
+type Slot = (usize, usize);
+
 fn party(
     p: &PartyArgs,
     items: &lab_loadout::items::Items,
-) -> Result<(String, super::plan::Account, Vec<usize>)> {
+) -> Result<(String, Vec<super::plan::Account>, Vec<Slot>)> {
     let boss = leekwars_boss_name(&p.boss)?;
-    let mut acc = read_account(&p.account, items)?;
+    let mut accs = p
+        .accounts
+        .iter()
+        .map(|a| read_account(a, items))
+        .collect::<Result<Vec<_>>>()?;
+    let find = |accs: &[super::plan::Account], name: &str| -> Result<Slot> {
+        accs.iter()
+            .enumerate()
+            .find_map(|(a, acc)| {
+                acc.leeks
+                    .iter()
+                    .position(|l| l.name == name)
+                    .map(|i| (a, i))
+            })
+            .with_context(|| format!("no leek `{name}` in the accounts"))
+    };
     for spec in &p.loadouts {
         let (name, file) = spec
             .split_once('=')
             .with_context(|| format!("--loadout {spec}: expected name=file"))?;
-        let leek = acc
-            .leeks
-            .iter_mut()
-            .find(|l| l.name == name)
-            .with_context(|| format!("no leek `{name}` in the account"))?;
-        leek.target = Loadout::read(std::path::Path::new(file), items)?;
+        let (a, i) = find(&accs, name)?;
+        accs[a].leeks[i].target = Loadout::read(std::path::Path::new(file), items)?;
     }
-    let slots: Vec<usize> = if p.leeks.is_empty() {
-        (0..acc.leeks.len()).collect()
+    let slots: Vec<Slot> = if p.leeks.is_empty() {
+        accs.iter()
+            .enumerate()
+            .flat_map(|(a, acc)| (0..acc.leeks.len()).map(move |i| (a, i)))
+            .collect()
     } else {
         p.leeks
             .iter()
-            .map(|n| {
-                acc.leeks
-                    .iter()
-                    .position(|l| &l.name == n)
-                    .with_context(|| format!("no leek `{n}` in the account"))
-            })
+            .map(|n| find(&accs, n))
             .collect::<Result<_>>()?
     };
     if slots.is_empty() || slots.len() > 8 {
         bail!("a party is 1 to 8 leeks");
     }
-    Ok((boss, acc, slots))
+    Ok((boss, accs, slots))
 }
+
+/// Movement chips (teleportation, jump, grapple, boxing glove, inversion): drawn three times
+/// as often by the item search (they reach the cipher's cells and the crystals' beams).
+const MOVEMENT_CHIPS: [i32; 5] = [59, 144, 162, 163, 68];
 
 fn leekwars_boss_name(text: &str) -> Result<String> {
     let names = [
@@ -190,9 +207,15 @@ fn line(s: &BossScore) -> String {
 
 fn run(args: RunBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
     let f = fights(&args.run)?;
-    let (boss, acc, slots) = party(&args.party, &f.items)?;
-    let names: Vec<String> = slots.iter().map(|&i| acc.leeks[i].name.clone()).collect();
-    let loadouts: Vec<&Loadout> = slots.iter().map(|&i| &acc.leeks[i].target).collect();
+    let (boss, accs, slots) = party(&args.party, &f.items)?;
+    let names: Vec<String> = slots
+        .iter()
+        .map(|&(a, i)| accs[a].leeks[i].name.clone())
+        .collect();
+    let loadouts: Vec<&Loadout> = slots
+        .iter()
+        .map(|&(a, i)| &accs[a].leeks[i].target)
+        .collect();
     let party = builds(&loadouts, &names, &f.items);
     let seeds = boss_eval::seeds(args.seed, 0, args.fights);
     let mut out = Vec::new();
@@ -236,13 +259,16 @@ fn run(args: RunBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
 
 fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
     let f = fights(&args.run)?;
-    let (boss, acc, slots) = party(&args.party, &f.items)?;
-    let names: Vec<String> = slots.iter().map(|&i| acc.leeks[i].name.clone()).collect();
+    let (boss, accs, slots) = party(&args.party, &f.items)?;
+    let names: Vec<String> = slots
+        .iter()
+        .map(|&(a, i)| accs[a].leeks[i].name.clone())
+        .collect();
     let start: Vec<Loadout> = slots
         .iter()
-        .map(|&i| {
-            let mut l = acc.leeks[i].target.clone();
-            l.name = acc.leeks[i].name.clone();
+        .map(|&(a, i)| {
+            let mut l = accs[a].leeks[i].target.clone();
+            l.name = accs[a].leeks[i].name.clone();
             l
         })
         .collect();
@@ -257,26 +283,43 @@ fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
     )?;
     eval.max_turns = args.party.max_turns;
     let items = &f.items;
-    let inventory = &acc.inventory;
-    let others_out: Vec<Loadout> = acc
-        .leeks
+    // Per account: its leeks outside the party (their items stay theirs).
+    let others_out: Vec<Vec<Loadout>> = accs
         .iter()
         .enumerate()
-        .filter(|(i, _)| !slots.contains(i))
-        .map(|(_, l)| l.target.clone())
+        .map(|(a, acc)| {
+            acc.leeks
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !slots.contains(&(a, *i)))
+                .map(|(_, l)| l.target.clone())
+                .collect()
+        })
         .collect();
     let restat = args.restat;
     let freedom = |i: usize, party: &[Loadout]| -> Freedom {
-        let current = &acc.leeks[slots[i]].current;
+        let (a, li) = slots[i];
+        let current = &accs[a].leeks[li].current;
+        // The other party leeks of the same account share its inventory.
         let others: Vec<&Loadout> = party
             .iter()
             .enumerate()
-            .filter(|&(k, _)| k != i)
+            .filter(|&(k, _)| k != i && slots[k].0 == a)
             .map(|(_, l)| l)
-            .chain(others_out.iter())
+            .chain(others_out[a].iter())
             .collect();
-        let mut fr = Freedom::of_account(items, inventory, current, &others, &prices, restat);
+        let mut fr =
+            Freedom::of_account(items, &accs[a].inventory, current, &others, &prices, restat);
         fr.restat = restat;
+        let moving: Vec<i32> = fr
+            .chips
+            .iter()
+            .copied()
+            .filter(|c| MOVEMENT_CHIPS.contains(c))
+            .collect();
+        for _ in 0..2 {
+            fr.chips.extend(&moving);
+        }
         fr
     };
     let params = SearchParams {
@@ -315,11 +358,20 @@ fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             &fresh,
         )?
         .context("cancelled")?;
-    let mut leeks: Vec<LeekChange> = acc.leeks.clone();
-    for (k, &i) in slots.iter().enumerate() {
-        leeks[i].target = best[k].clone();
-    }
-    let check = avail::check_account(items, inventory, &leeks, &prices);
+    // The account checks of the best party, one per account.
+    let checks: Vec<_> = accs
+        .iter()
+        .enumerate()
+        .map(|(a, acc)| {
+            let mut leeks: Vec<LeekChange> = acc.leeks.clone();
+            for (k, &(ka, i)) in slots.iter().enumerate() {
+                if ka == a {
+                    leeks[i].target = best[k].clone();
+                }
+            }
+            avail::check_account(items, &acc.inventory, &leeks, &prices)
+        })
+        .collect();
     if let Some(dir) = &args.out {
         std::fs::create_dir_all(dir).with_context(|| dir.display().to_string())?;
         for l in &best {
@@ -329,7 +381,7 @@ fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             dir.join("result.json"),
             serde_json::to_string_pretty(&json!({
                 "boss": boss, "ai": args.ai, "leeks": names, "rounds": rounds,
-                "start": scores[0], "best": scores[1], "check": check, "fights": eval.fights(),
+                "start": scores[0], "best": scores[1], "checks": checks, "fights": eval.fights(),
             }))?,
         )?;
     }
@@ -338,7 +390,7 @@ fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             "{}",
             serde_json::to_string_pretty(&json!({
                 "boss": boss, "start": scores[0], "best": scores[1], "loadouts": best,
-                "check": check, "fights": eval.fights(),
+                "checks": checks, "fights": eval.fights(),
             }))?
         );
     } else {
@@ -350,7 +402,9 @@ fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
                 println!("{}", b.to_toml());
             }
         }
-        print_check(&check, items, false)?;
+        for check in &checks {
+            print_check(check, items, false)?;
+        }
     }
     Ok(())
 }

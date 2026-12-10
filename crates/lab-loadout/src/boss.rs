@@ -80,6 +80,9 @@ pub struct BossScore {
     pub win_turns: u64,
     /// Sum of the leeks alive at the end (all fights).
     pub survivors: u64,
+    /// Sum of the turns of the lost fights (how long the party held).
+    #[serde(default)]
+    pub loss_turns: u64,
 }
 
 impl BossScore {
@@ -113,11 +116,21 @@ impl BossScore {
         self.wins += o.wins;
         self.win_turns += o.win_turns;
         self.survivors += o.survivors;
+        self.loss_turns += o.loss_turns;
     }
 
-    /// The search's objective: the win rate, ties broken toward faster wins.
+    /// Mean turns of the lost fights.
+    pub fn mean_loss_turns(&self) -> f64 {
+        self.loss_turns as f64 / (self.fights - self.wins).max(1) as f64
+    }
+
+    /// The search's objective: the win rate, ties broken toward faster wins and longer
+    /// losses (a party that never wins, as 4 leeks against the Evil Pumpkin, still has a
+    /// direction: holding longer). The tie terms stay below one win in 40 fights.
     pub fn fitness(&self) -> f64 {
-        self.rate() - 0.0005 * self.mean_win_turns() * self.rate()
+        let rate = self.rate();
+        rate - 0.0005 * self.mean_win_turns() * rate
+            + 0.0002 * self.mean_loss_turns().min(64.0) * (1.0 - rate)
     }
 }
 
@@ -224,6 +237,8 @@ impl<'a> BossEval<'a> {
                     if s.winner == 0 {
                         score.wins += 1;
                         score.win_turns += u64::try_from(s.turns).unwrap_or(0);
+                    } else {
+                        score.loss_turns += u64::try_from(s.turns).unwrap_or(0);
                     }
                     score.survivors += s
                         .entities
