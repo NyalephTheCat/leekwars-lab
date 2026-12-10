@@ -19,7 +19,7 @@ use std::time::Instant;
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
 use lab_arena::stats::{Pentanomial, Sprt, TestParams, score_from_elo};
-use lab_arena::{Arena, GameData, MatchOptions, Mode, SuiteFile};
+use lab_arena::{Arena, Cores, GameData, MatchOptions, Mode, SuiteFile};
 use lab_ledger::cluster::{Cluster, DATABASE, Status};
 use lab_ledger::{AiBundle, FightQuery, Ledger, StoredFight, Versions};
 use leekwars_batch::{Cancel, Progress};
@@ -236,6 +236,12 @@ struct MatchArgs {
     /// No test: play exactly this many pairs.
     #[arg(long)]
     fixed: Option<u32>,
+    /// Cores of every leek A controls instead of its build's (whichever side A plays).
+    #[arg(long, value_parser = clap::value_parser!(i32).range(1..))]
+    cores_a: Option<i32>,
+    /// Cores of every leek B controls instead of its build's.
+    #[arg(long, value_parser = clap::value_parser!(i32).range(1..))]
+    cores_b: Option<i32>,
 }
 
 #[derive(Args)]
@@ -683,19 +689,29 @@ fn run_match(args: MatchArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         two_sided: !args.one_sided,
         mirror: None,
     });
+    let cores = Cores {
+        a: args.cores_a,
+        b: args.cores_b,
+    };
     let options = MatchOptions {
         test,
         max_pairs: args.fixed.unwrap_or(args.max_fights / 2),
         round: round(&args.run, arena.threads()),
+        cores,
     };
     if !json {
         eprintln!(
-            "{} vs {} on {} ({}, {} builds) · {} threads · {} · data {} · engine {}",
+            "{} vs {} on {} ({}, {} builds{}) · {} threads · {} · data {} · engine {}",
             a.label(),
             b.label(),
             suite.name,
             suite.fight_type.name(),
             suite.builds.len(),
+            if cores.is_none() {
+                String::new()
+            } else {
+                format!(" · {}", cores.describe())
+            },
             arena.threads(),
             mode(&args.run)?.name(),
             data.version.key(),
@@ -781,6 +797,7 @@ fn scorecard(args: ScorecardArgs, ledger: &mut Ledger, json: bool) -> Result<()>
                     test: None,
                     max_pairs: args.pairs,
                     round: round(&args.run, arena.threads()),
+                    cores: Default::default(),
                 };
                 let report = arena.run_match(&a, &b, &suite_rec, &suite, &options, &mut |_| {})?;
                 if !json {
@@ -872,6 +889,7 @@ fn matrix(args: MatrixArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
                     test: None,
                     max_pairs: args.pairs,
                     round: round(&args.run, arena.threads()),
+                    cores: Default::default(),
                 };
                 let r =
                     arena.run_match(&loaded[i], &loaded[j], &rec, &suite, &options, &mut |_| {})?;

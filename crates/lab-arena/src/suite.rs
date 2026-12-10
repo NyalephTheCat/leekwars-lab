@@ -297,6 +297,40 @@ impl Suite {
     }
 }
 
+/// Cores of every leek an AI of a match controls instead of its build's (`None`: the build's),
+/// for A and for B whichever side each plays. Summons follow their summoner as in the engine.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cores {
+    /// A's leeks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a: Option<i32>,
+    /// B's leeks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub b: Option<i32>,
+}
+
+impl Cores {
+    /// No override: every leek has its build's cores.
+    pub fn is_none(&self) -> bool {
+        self.a.is_none() && self.b.is_none()
+    }
+
+    /// The overrides by side: `[A, B]`, or `[B, A]` when `swapped` (B on side 1).
+    pub fn sides(&self, swapped: bool) -> [Option<i32>; 2] {
+        if swapped {
+            [self.b, self.a]
+        } else {
+            [self.a, self.b]
+        }
+    }
+
+    /// `cores A/B` with `build` for a side without override (`cores 4/build`).
+    pub fn describe(&self) -> String {
+        let one = |c: Option<i32>| c.map_or("build".to_owned(), |c| c.to_string());
+        format!("cores {}/{}", one(self.a), one(self.b))
+    }
+}
+
 /// Pair `k` of a suite: the engine seed and the build of every slot.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairSpec {
@@ -761,8 +795,9 @@ impl Suite {
         }
     }
 
-    /// A leek of the suite in a scenario: slot `slot` (id `slot + 1`) with build `b`.
-    fn entity(&self, slot: usize, farmer: i64, b: usize, ai: &Ai) -> Entity {
+    /// A leek of the suite in a scenario: slot `slot` (id `slot + 1`) with build `b`, and
+    /// `cores` instead of the build's when given.
+    fn entity(&self, slot: usize, farmer: i64, b: usize, ai: &Ai, cores: Option<i32>) -> Entity {
         let build = &self.builds[b];
         let id = slot as i64 + 1;
         Entity {
@@ -780,7 +815,7 @@ impl Suite {
             science: build.science,
             magic: build.magic,
             frequency: build.frequency,
-            cores: build.cores,
+            cores: cores.unwrap_or(build.cores),
             ram: build.ram,
             weapons: build.weapons.clone(),
             chips: build.chips.clone(),
@@ -794,6 +829,26 @@ impl Suite {
     /// depend on the slot only, never on which AI plays it. A battle royale has one team per
     /// leek, slot `s` (id `s + 1`, its own farmer) holding the side `s mod 2` build `s / 2`.
     pub fn scenario(&self, pair: &PairSpec, ais: [&Ai; 2]) -> Scenario {
+        self.scenario_with_cores(pair, ais, [None, None])
+    }
+
+    /// The two fights of a pair of a match: A (`a`) on side 1, then swapped (B on side 1),
+    /// each AI's leeks with its `cores` override in both.
+    pub fn pair_scenarios(&self, pair: &PairSpec, a: &Ai, b: &Ai, cores: Cores) -> [Scenario; 2] {
+        [
+            self.scenario_with_cores(pair, [a, b], cores.sides(false)),
+            self.scenario_with_cores(pair, [b, a], cores.sides(true)),
+        ]
+    }
+
+    /// [`Suite::scenario`] with the cores of every leek of side `s` set to `cores[s]` when
+    /// given (see [`Cores::sides`]).
+    pub fn scenario_with_cores(
+        &self,
+        pair: &PairSpec,
+        ais: [&Ai; 2],
+        cores: [Option<i32>; 2],
+    ) -> Scenario {
         if self.fight_type.is_royale() {
             let players = pair.builds[0].len() + pair.builds[1].len();
             let teams = (0..players)
@@ -803,7 +858,13 @@ impl Suite {
                     Team {
                         id: 0,
                         name: None,
-                        entities: vec![self.entity(slot, slot as i64 + 1, b, ais[side])],
+                        entities: vec![self.entity(
+                            slot,
+                            slot as i64 + 1,
+                            b,
+                            ais[side],
+                            cores[side],
+                        )],
                     }
                 })
                 .collect();
@@ -828,7 +889,7 @@ impl Suite {
                             FightKind::Solo | FightKind::Farmer => side as i64 + 1,
                             FightKind::Team | FightKind::BattleRoyale => slot as i64 + 1,
                         };
-                        self.entity(slot, farmer, b, ais[side])
+                        self.entity(slot, farmer, b, ais[side], cores[side])
                     })
                     .collect();
                 let id = if self.fight_type == FightKind::Team {
@@ -936,6 +997,78 @@ mod tests {
                 assert_ne!(x.ai, y.ai);
             }
         }
+    }
+
+    /// The cores of every leek of a scenario, by side: teams in order, or the slot parity of
+    /// a battle royale's one-leek teams.
+    fn cores_by_side(s: &Scenario, royale: bool) -> [Vec<i32>; 2] {
+        let mut out = [Vec::new(), Vec::new()];
+        for (t, team) in s.teams.iter().enumerate() {
+            let side = if royale { t % 2 } else { t };
+            out[side].extend(team.entities.iter().map(|e| e.cores));
+        }
+        out
+    }
+
+    #[test]
+    fn cores_overrides_follow_the_ais_across_the_swap() {
+        let mut file = SuiteFile::from_toml(FILE).unwrap();
+        file.fight_type = FightKind::Team;
+        file.team_size = Some(2);
+        let team = file.resolve(None).unwrap();
+        let royale = royale_file().resolve(None).unwrap();
+        // The same AI on both sides: only the side tells A's leeks from B's.
+        let ai = Ai {
+            code: Some("x".into()),
+            ..Ai::default()
+        };
+        for suite in [&team, &royale] {
+            let is_royale = suite.fight_type.is_royale();
+            let p = suite.pair(2);
+            let build = |side: usize| -> Vec<i32> {
+                p.builds[side]
+                    .iter()
+                    .map(|&b| suite.builds[b].cores)
+                    .collect()
+            };
+            // No override: the builds' cores, as the plain scenarios.
+            let [s1, s2] = suite.pair_scenarios(&p, &ai, &ai, Cores::default());
+            assert_eq!(s1, suite.scenario(&p, [&ai, &ai]));
+            assert_eq!(cores_by_side(&s1, is_royale), [build(0), build(1)]);
+            assert_eq!(cores_by_side(&s2, is_royale), [build(0), build(1)]);
+            // A only: A's leeks on side 1, then on side 2 once swapped.
+            let a = Cores {
+                a: Some(17),
+                b: None,
+            };
+            let [s1, s2] = suite.pair_scenarios(&p, &ai, &ai, a);
+            let n = |side: usize, c: i32| vec![c; p.builds[side].len()];
+            assert_eq!(cores_by_side(&s1, is_royale), [n(0, 17), build(1)]);
+            assert_eq!(cores_by_side(&s2, is_royale), [build(0), n(1, 17)]);
+            // Both: each AI keeps its own count whichever side it plays.
+            let both = Cores {
+                a: Some(3),
+                b: Some(9),
+            };
+            let [s1, s2] = suite.pair_scenarios(&p, &ai, &ai, both);
+            assert_eq!(cores_by_side(&s1, is_royale), [n(0, 3), n(1, 9)]);
+            assert_eq!(cores_by_side(&s2, is_royale), [n(0, 9), n(1, 3)]);
+            // Nothing else changes.
+            for (x, y) in s1.teams.iter().zip(&suite.scenario(&p, [&ai, &ai]).teams) {
+                for (e, f) in x.entities.iter().zip(&y.entities) {
+                    assert_eq!((e.id, e.life, e.ram), (f.id, f.life, f.ram));
+                }
+            }
+        }
+        assert_eq!(Cores::default().describe(), "cores build/build");
+        assert_eq!(
+            Cores {
+                a: Some(4),
+                b: None
+            }
+            .describe(),
+            "cores 4/build"
+        );
     }
 
     fn fight(id: i64, kind: i64, sides: &[&[(i64, i32, i32)]]) -> Value {

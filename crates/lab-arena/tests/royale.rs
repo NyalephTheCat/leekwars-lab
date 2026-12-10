@@ -86,6 +86,7 @@ fn royale_matches_rank_and_rotate() {
             test: Some(TestParams::default()),
             max_pairs: 200,
             round: 5,
+            cores: Default::default(),
         };
         let report = arena
             .run_match(&a, &b, &rec, &suite, &options, &mut |_| {})
@@ -141,6 +142,7 @@ fn royale_matches_rank_and_rotate() {
         test: None,
         max_pairs: 6,
         round: 4,
+        cores: Default::default(),
     };
     let report = arena
         .run_match(&a, &b, &rec, &suite, &options, &mut |_| {})

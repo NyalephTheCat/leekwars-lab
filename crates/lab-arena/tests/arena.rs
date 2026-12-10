@@ -72,6 +72,7 @@ fn sequential_match_finds_the_fighter() {
             test: Some(TestParams::default()),
             max_pairs: 400,
             round: 7,
+            cores: Default::default(),
         };
         let mut rounds = 0;
         let report = arena
@@ -138,6 +139,7 @@ fn fixed_match_and_scorecard() {
         test: None,
         max_pairs: 6,
         round: 4,
+        cores: Default::default(),
     };
     let report = arena
         .run_match(&a, &b, &rec, &suite, &options, &mut |_| {})

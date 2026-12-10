@@ -37,7 +37,7 @@ pub use remote::{PairsRequest, RemotePairs};
 pub use report::{Matrix, Scorecard, ScorecardRow, matrix, scorecard};
 pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode, RoyaleStats};
 pub use stats::{Estimate, Pentanomial, ScoreSample, Sprt, TestParams, Verdict};
-pub use suite::{Suite, SuiteFile};
+pub use suite::{Cores, Suite, SuiteFile};
 
 /// What can go wrong.
 #[derive(Debug, thiserror::Error)]

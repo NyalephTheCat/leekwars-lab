@@ -380,6 +380,7 @@ pub fn run_gate(
         test: Some(gate.params.test()),
         max_pairs: gate.params.max_pairs,
         round: gate.params.round,
+        cores: Default::default(),
     };
     for (record, suite) in gate.suites {
         let played = arena.run_match(

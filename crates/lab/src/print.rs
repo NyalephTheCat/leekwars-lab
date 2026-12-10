@@ -1,6 +1,6 @@
 //! Human-readable output.
 
-use lab_arena::{MatchProgress, MatchReport, Matrix, Scorecard, ScorecardRow};
+use lab_arena::{Cores, MatchProgress, MatchReport, Matrix, Scorecard, ScorecardRow};
 use lab_ledger::{AiRecord, MatchRecord, StoredFight, SuiteRecord};
 use serde::Serialize;
 
@@ -75,10 +75,24 @@ pub fn progress(p: &MatchProgress) {
     eprintln!("{line}");
 }
 
+/// ` · cores A/B` when a match overrides cores, nothing otherwise.
+fn cores(c: &Cores) -> String {
+    if c.is_none() {
+        String::new()
+    } else {
+        format!(" · {}", c.describe())
+    }
+}
+
 pub fn match_report(r: &MatchReport) {
     println!(
-        "match #{} · {} vs {} on {} ({})",
-        r.match_id, r.a, r.b, r.suite, r.fight_type
+        "match #{} · {} vs {} on {} ({}){}",
+        r.match_id,
+        r.a,
+        r.b,
+        r.suite,
+        r.fight_type,
+        cores(&r.cores)
     );
     println!(
         "  status {:?}{}",
@@ -238,21 +252,35 @@ pub fn matches(ms: &[MatchRecord]) {
             m.fights,
             m.status,
             m.ai_mode,
-            m.verdict.as_deref().unwrap_or("")
+            match (record_cores(m), m.verdict.as_deref()) {
+                (c, v) if c.is_none() => v.unwrap_or("").to_owned(),
+                (c, Some(v)) => format!("{} · {v}", c.describe()),
+                (c, None) => c.describe(),
+            }
         );
     }
 }
 
+/// The cores overrides recorded with a match's parameters.
+fn record_cores(m: &MatchRecord) -> Cores {
+    m.params
+        .get("cores")
+        .and_then(|c| serde_json::from_value(c.clone()).ok())
+        .unwrap_or_default()
+}
+
 pub fn match_record(m: &MatchRecord) {
+    let overrides = record_cores(m);
     println!(
-        "match #{} ({}) · {} vs {} on {} · {} · {}",
+        "match #{} ({}) · {} vs {} on {} · {} · {}{}",
         m.id,
         m.kind,
         m.ai_a_label,
         m.ai_b_label,
         m.suite,
         m.ai_mode,
-        threads(usize::try_from(m.threads).unwrap_or(0))
+        threads(usize::try_from(m.threads).unwrap_or(0)),
+        cores(&overrides)
     );
     println!(
         "  status {} · {} fights · data {} · engine {} · {} → {}",

@@ -14,7 +14,7 @@ use crate::Error;
 use crate::data::GameData;
 use crate::remote::{PairsRequest, RemotePairs};
 use crate::stats::{Estimate, Pentanomial, ScoreSample, SequentialTest, TestParams, Verdict};
-use crate::suite::{PairSpec, Suite};
+use crate::suite::{Cores, PairSpec, Suite};
 
 /// An AI of the ledger, ready to play.
 #[derive(Clone, Debug)]
@@ -69,6 +69,10 @@ pub struct MatchOptions {
     /// Pairs run per round between two looks at the test. The verdict does not depend on it:
     /// pairs are fed to the test in order and the match is cut at the deciding pair.
     pub round: u32,
+    /// Cores of A's and B's leeks instead of the builds' (recorded with the match's
+    /// parameters; ledger-wide aggregates skip such matches).
+    #[serde(default, skip_serializing_if = "Cores::is_none")]
+    pub cores: Cores,
 }
 
 /// Where a running match stands (after each round).
@@ -107,6 +111,9 @@ pub struct MatchReport {
     pub fight_type: String,
     /// `sprt` or `fixed`.
     pub kind: MatchKind,
+    /// Cores overrides of A's and B's leeks.
+    #[serde(default, skip_serializing_if = "Cores::is_none")]
+    pub cores: Cores,
     /// Final state.
     pub status: MatchStatus,
     /// Verdict of a decided sequential match.
@@ -457,6 +464,7 @@ impl<'a> Arena<'a> {
 
     /// Plays pairs `start..start + count`: both fights of each, A on side 1 then on side 2.
     /// `None` for pairs not completed (cancelled).
+    #[allow(clippy::too_many_arguments)]
     fn play_pairs(
         &self,
         a: &LoadedAi,
@@ -464,17 +472,13 @@ impl<'a> Arena<'a> {
         suite: &Suite,
         start: u32,
         count: u32,
+        cores: Cores,
         mode: &AiMode,
     ) -> Result<Vec<Option<[FightRow; 2]>>, Error> {
         let specs: Vec<PairSpec> = (start..start + count).map(|i| suite.pair(i)).collect();
         let scenarios: Vec<_> = specs
             .iter()
-            .flat_map(|p| {
-                [
-                    suite.scenario(p, [&a.ai, &b.ai]),
-                    suite.scenario(p, [&b.ai, &a.ai]),
-                ]
-            })
+            .flat_map(|p| suite.pair_scenarios(p, &a.ai, &b.ai, cores))
             .collect();
         let control = Control {
             progress: self.progress.as_deref().map(|f| f as _),
@@ -574,6 +578,20 @@ impl<'a> Arena<'a> {
                 "native AIs play on the coordinator only (no distributed workers)".into(),
             ));
         }
+        if self.remote.is_some() && !options.cores.is_none() {
+            return Err(Error::Run(
+                "cores overrides play on the coordinator only (no distributed workers)".into(),
+            ));
+        }
+        if let Some(c) = [options.cores.a, options.cores.b]
+            .into_iter()
+            .flatten()
+            .find(|&c| c < 1)
+        {
+            return Err(Error::Run(format!(
+                "cores override {c}: a leek has at least 1 core"
+            )));
+        }
         let mode = self.ai_mode([a, b])?;
         let kind = if options.test.is_some() {
             MatchKind::Sprt
@@ -644,7 +662,9 @@ impl<'a> Arena<'a> {
                         cancel: &self.cancel,
                     },
                 ),
-                None => self.play_pairs(a, b, suite, first_pair + next, count, &mode),
+                None => {
+                    self.play_pairs(a, b, suite, first_pair + next, count, options.cores, &mode)
+                }
             };
             let pairs = match played {
                 Ok(p) => p,
@@ -705,6 +725,7 @@ impl<'a> Arena<'a> {
             suite_hash: suite_ref.hash.clone(),
             fight_type: suite.fight_type.name().to_owned(),
             kind,
+            cores: options.cores,
             status,
             verdict,
             verdict_text: verdict.map(|v| match &options.test {
