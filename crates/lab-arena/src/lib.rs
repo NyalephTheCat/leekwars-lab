@@ -14,13 +14,15 @@
 //! - [`gate`]: regression gates, a new version of an AI against its last accepted one on
 //!   several suites (B-030);
 //! - [`remote`]: the hook through which pairs are played by distributed workers (`lab-jobs`);
-//! - [`royale`]: battle royales, their play and the finishing ranks of their leeks (B-032).
+//! - [`royale`]: battle royales, their play and the finishing ranks of their leeks (B-032);
+//! - [`profile`]: operation profiles of an AI over a suite's fights (functions, lines, turns).
 //!
 //! The statistics and the reasons behind them: `docs/statistics.md`.
 
 pub mod data;
 pub mod gate;
 pub mod native;
+pub mod profile;
 pub mod remote;
 pub mod report;
 pub mod royale;
@@ -30,6 +32,7 @@ pub mod suite;
 
 pub use data::{GameData, engine_version};
 pub use gate::{GateParams, GateReport, SuiteOutcome, SuiteResult};
+pub use profile::{EntityChoice, ProfileOptions, ProfileReport};
 pub use remote::{PairsRequest, RemotePairs};
 pub use report::{Matrix, Scorecard, ScorecardRow, matrix, scorecard};
 pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode, RoyaleStats};

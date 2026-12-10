@@ -181,15 +181,15 @@ pub struct RoyaleStats {
 /// Runs matches and stores them.
 pub struct Arena<'a> {
     ledger: &'a mut Ledger,
-    batch: Batch,
-    data: &'a GameData,
+    pub(crate) batch: Batch,
+    pub(crate) data: &'a GameData,
     data_version_id: i32,
     engine_version_id: i32,
     engine: EngineVersion,
     mode: Mode,
     plugins: AiPlugins,
-    cancel: Cancel,
-    progress: Option<Box<dyn Fn(Progress) + Sync + Send + 'a>>,
+    pub(crate) cancel: Cancel,
+    pub(crate) progress: Option<Box<dyn Fn(Progress) + Sync + Send + 'a>>,
     remote: Option<Box<dyn RemotePairs + 'a>>,
 }
 
@@ -446,7 +446,7 @@ impl<'a> Arena<'a> {
         Ok(())
     }
 
-    fn ai_mode(&mut self, ais: [&LoadedAi; 2]) -> Result<AiMode, Error> {
+    pub(crate) fn ai_mode(&mut self, ais: [&LoadedAi; 2]) -> Result<AiMode, Error> {
         self.prepare(&ais)?;
         Ok(match &self.mode {
             Mode::Interpreter => AiMode::Interpreter,
