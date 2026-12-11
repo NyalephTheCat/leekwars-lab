@@ -89,6 +89,10 @@ pub struct SearchBossArgs {
     /// Allow moving capital (a restat potion).
     #[arg(long)]
     restat: bool,
+    /// More chips drawn three times as often, besides the movement chips (item ids, e.g. the
+    /// bulbs: `--favour 73,76,77,78,79,142,166,167,441`).
+    #[arg(long, value_delimiter = ',')]
+    favour: Vec<i32>,
     /// Run seed.
     #[arg(long, default_value_t = 1)]
     seed: u64,
@@ -297,6 +301,7 @@ fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         })
         .collect();
     let restat = args.restat;
+    let favoured: Vec<i32> = MOVEMENT_CHIPS.iter().chain(&args.favour).copied().collect();
     let freedom = |i: usize, party: &[Loadout]| -> Freedom {
         let (a, li) = slots[i];
         let current = &accs[a].leeks[li].current;
@@ -315,7 +320,7 @@ fn search(args: SearchBossArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
             .chips
             .iter()
             .copied()
-            .filter(|c| MOVEMENT_CHIPS.contains(c))
+            .filter(|c| favoured.contains(c))
             .collect();
         for _ in 0..2 {
             fr.chips.extend(&moving);
