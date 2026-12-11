@@ -17,12 +17,12 @@ lab tune export 3 --out /somewhere/new        # the tuned AI's files
 ## Annotations
 
 A constant is tunable when it is a **top-level** `global` or `var` declaration of a single
-variable, or a **static field** of a top-level class, initialised with a number literal,
+variable, or a **field** (static or instance) of a top-level class, initialised with a number literal,
 followed on the **same line** by a line comment whose text starts with `@tune`:
 
 ```text
 declaration := ("global" | "var") [type] NAME "=" ["-"] NUMBER [";"]    one item on the line
-             | [access] "static" ["final"] [type] NAME "=" ["-"] NUMBER [";"]    in a class
+             | [access] ["static"] ["final"] [type] NAME "=" ["-"] NUMBER [";"]    in a class
 annotation  := "//" "@tune" MIN MAX { OPTION }
 OPTION      := "int" | "real" | "log" | "step=" NUMBER
 ```
@@ -44,22 +44,26 @@ global W_MIX = -0.5       // @tune -1 1 step=0.05    reals with two decimals
 - **`step=S`**: values are `MIN + k·S`.
 - **`log`**: the search space maps logarithmically (`u = ln(v/MIN) / ln(MAX/MIN)`), for weights
   whose order of magnitude is the question.
-- A static field's parameter is named **`Class.FIELD`** (as the AI reads it: `--params
-  Race.HORIZON,Team.FEAR`), a global by its own name. Classes group weights by area or profile
-  at no cost (a static field reads like a global, 0 operations); a `static final` field is a
-  compile-time constant, tunable too (each candidate is a new bundle). Instance fields cannot be
-  tuned (an error says so).
+- A field's parameter is named **`Class.FIELD`** (`--params Race.HORIZON,RaceWeights.horizon`),
+  a global by its own name. A static field reads like a global (0 operations); a `static final`
+  field is a compile-time constant, tunable too (each candidate is a new bundle). An instance
+  field's initialiser is its default: tuning it changes the value every new object of the class
+  starts with — the shape of a configuration object whose groups are classes (reading
+  `config.race.horizon` costs 2 operations, one per field access).
 
   ```leekscript
   class Race {
       static real HORIZON = 3.0      // @tune 1 6            parameter Race.HORIZON
       static integer DEPTH = 4       // @tune 1 10
   }
+  class RaceWeights {
+      public real horizon = 2.0      // @tune 1 4            parameter RaceWeights.horizon
+  }
   ```
 - A comment that only *mentions* `@tune` (not as its first word) is ignored. Every other
   problem is an error, with the file and line: an unknown option, an empty range, a `@tune`
   comment after no tunable declaration (inside a function, alone on its line, after an
-  expression that is not a literal, on an instance field), several variables on the line, a
+  expression that is not a literal, on a field without initialiser), several variables on the line, a
   name tuned twice.
   A typo never silently drops a parameter.
 

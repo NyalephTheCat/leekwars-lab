@@ -879,6 +879,7 @@ dependencies = [
 [[package]]
 name = "leekscript-analysis"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekscript-rs?tag=v0.10.0#23f20716e42231710d6f1b55ca8a5db229d11f85"
 dependencies = [
  "leekscript-host",
  "leekscript-runtime",
@@ -888,6 +889,7 @@ dependencies = [
 [[package]]
 name = "leekscript-aot"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekscript-rs?tag=v0.10.0#23f20716e42231710d6f1b55ca8a5db229d11f85"
 dependencies = [
  "leekscript-host",
  "leekscript-jit",
@@ -903,6 +905,7 @@ dependencies = [
 [[package]]
 name = "leekscript-host"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekscript-rs?tag=v0.10.0#23f20716e42231710d6f1b55ca8a5db229d11f85"
 dependencies = [
  "serde",
 ]
@@ -910,6 +913,7 @@ dependencies = [
 [[package]]
 name = "leekscript-jit"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekscript-rs?tag=v0.10.0#23f20716e42231710d6f1b55ca8a5db229d11f85"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -926,6 +930,7 @@ dependencies = [
 [[package]]
 name = "leekscript-runtime"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekscript-rs?tag=v0.10.0#23f20716e42231710d6f1b55ca8a5db229d11f85"
 dependencies = [
  "indexmap",
  "libm",
@@ -937,10 +942,12 @@ dependencies = [
 [[package]]
 name = "leekscript-syntax"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekscript-rs?tag=v0.10.0#23f20716e42231710d6f1b55ca8a5db229d11f85"
 
 [[package]]
 name = "leekscript-vm"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekscript-rs?tag=v0.10.0#23f20716e42231710d6f1b55ca8a5db229d11f85"
 dependencies = [
  "leekscript-analysis",
  "leekscript-host",
@@ -954,6 +961,7 @@ dependencies = [
 [[package]]
 name = "leekwars-batch"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekwars-generator?tag=v0.2.6#6937688f747ce0377b3ada1fb4ed3f835604d602"
 dependencies = [
  "leekwars-engine",
  "leekwars-ls",
@@ -964,6 +972,7 @@ dependencies = [
 [[package]]
 name = "leekwars-boss"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekwars-generator?tag=v0.2.6#6937688f747ce0377b3ada1fb4ed3f835604d602"
 dependencies = [
  "leekwars-controller",
  "leekwars-data",
@@ -979,6 +988,7 @@ dependencies = [
 [[package]]
 name = "leekwars-controller"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekwars-generator?tag=v0.2.6#6937688f747ce0377b3ada1fb4ed3f835604d602"
 dependencies = [
  "leekscript-host",
  "leekwars-data",
@@ -990,6 +1000,7 @@ dependencies = [
 [[package]]
 name = "leekwars-data"
 version = "0.1.2"
+source = "git+https://github.com/NyalephTheCat/leekwars-core?tag=v0.1.2#5b02f6f3c2f9d1bd1fc674d2ff16ea51cfcf8931"
 dependencies = [
  "bitflags 2.13.2",
  "jiff",
@@ -1005,6 +1016,7 @@ dependencies = [
 [[package]]
 name = "leekwars-engine"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekwars-generator?tag=v0.2.6#6937688f747ce0377b3ada1fb4ed3f835604d602"
 dependencies = [
  "leekwars-data",
  "leekwars-fightlog",
@@ -1015,6 +1027,7 @@ dependencies = [
 [[package]]
 name = "leekwars-fightlog"
 version = "0.1.2"
+source = "git+https://github.com/NyalephTheCat/leekwars-core?tag=v0.1.2#5b02f6f3c2f9d1bd1fc674d2ff16ea51cfcf8931"
 dependencies = [
  "jiff",
  "leekwars-data",
@@ -1028,6 +1041,7 @@ dependencies = [
 [[package]]
 name = "leekwars-ls"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekwars-generator?tag=v0.2.6#6937688f747ce0377b3ada1fb4ed3f835604d602"
 dependencies = [
  "leekscript-aot",
  "leekscript-host",
@@ -1045,6 +1059,7 @@ dependencies = [
 [[package]]
 name = "leekwars-replay"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekwars-generator?tag=v0.2.6#6937688f747ce0377b3ada1fb4ed3f835604d602"
 dependencies = [
  "leekwars-data",
  "leekwars-engine",
@@ -1056,6 +1071,7 @@ dependencies = [
 [[package]]
 name = "leekwars-scenario"
 version = "0.1.0"
+source = "git+https://github.com/NyalephTheCat/leekwars-generator?tag=v0.2.6#6937688f747ce0377b3ada1fb4ed3f835604d602"
 dependencies = [
  "leekwars-boss",
  "leekwars-controller",
@@ -2182,123 +2198,3 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
-
-[[patch.unused]]
-name = "lab-arena"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-jobs"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-ledger"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-loadout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-search"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-tune"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekwars-api"
-version = "0.1.2"
-
-[[patch.unused]]
-name = "leekscript-capi"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-cli"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-fmt"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-json"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-ls"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-wasm"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekwars-capi"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekwars-wasm"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-arena"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-jobs"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-ledger"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-loadout"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-search"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "lab-tune"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-capi"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-cli"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-fmt"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-json"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-ls"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekscript-wasm"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekwars-api"
-version = "0.1.2"
-
-[[patch.unused]]
-name = "leekwars-capi"
-version = "0.1.0"
-
-[[patch.unused]]
-name = "leekwars-wasm"
-version = "0.1.0"

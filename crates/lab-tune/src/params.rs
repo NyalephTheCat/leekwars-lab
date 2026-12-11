@@ -3,18 +3,19 @@
 //! # Grammar
 //!
 //! A tunable constant is a **top-level** `global` or `var` declaration of a single variable,
-//! or a **static field** of a top-level class, initialised with a number literal, followed
-//! **on the same line** by a line comment whose text starts with `@tune`:
+//! or a **field** (static or instance) of a top-level class, initialised with a number
+//! literal, followed **on the same line** by a line comment whose text starts with `@tune`:
 //!
 //! ```text
 //! declaration := ("global" | "var") [type] NAME "=" ["-"] NUMBER [";"]   (one item on the line)
-//!              | [access] "static" ["final"] [type] NAME "=" ["-"] NUMBER [";"]   (in a class)
+//!              | [access] ["static"] ["final"] [type] NAME "=" ["-"] NUMBER [";"]   (in a class)
 //! annotation  := "//" "@tune" MIN MAX { OPTION }
 //! OPTION      := "int" | "real" | "log" | "step=" NUMBER
 //! ```
 //!
-//! A static field's parameter is named `Class.FIELD` (the way the AI reads it), a global's by
-//! its own name. An instance field cannot be tuned (each object would carry its own value).
+//! A field's parameter is named `Class.FIELD`, a global's by its own name. Tuning an instance
+//! field changes its initialiser, so every object of the class starts with the tuned value (a
+//! configuration object's defaults: `public real horizon = 2.0 // @tune 1 4`).
 //!
 //! - `MIN MAX`: the range searched (inclusive, `MIN < MAX`); the current value may lie outside
 //!   it (the search then starts from the nearest bound).
@@ -69,7 +70,7 @@ pub enum Scale {
 /// A tunable constant of an AI.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Param {
-    /// Variable name (`Class.FIELD` for a static field).
+    /// Variable name (`Class.FIELD` for a class field).
     pub name: String,
     /// File of the bundle.
     pub file: String,
@@ -234,8 +235,6 @@ struct Decl<'a> {
     /// The parameter's name: the variable's, or `Class.FIELD`.
     name: String,
     init: &'a Expr,
-    /// An instance field (reported: only static fields can be tuned).
-    instance: bool,
 }
 
 /// The initialised declarations of a top-level statement: its global or `var` items, or its
@@ -256,7 +255,6 @@ fn declarations(stmt: &Stmt) -> Vec<Decl<'_>> {
                     } => Some(Decl {
                         name: format!("{}.{}", class.name.name, name.name),
                         init,
-                        instance: m.static_span.is_none(),
                     }),
                     _ => None,
                 })
@@ -270,7 +268,6 @@ fn declarations(stmt: &Stmt) -> Vec<Decl<'_>> {
             item.init.as_ref().map(|init| Decl {
                 name: item.name.name.clone(),
                 init,
-                instance: false,
             })
         })
         .collect()
@@ -391,7 +388,7 @@ impl Tunables {
                     [] => {
                         return Err(Error::Annotation(format!(
                             "{at}: `@tune` must follow a top-level `global` or `var` \
-                             declaration, or a static class field, on the same line"
+                             declaration, or a class field, on the same line"
                         )));
                     }
                     _ => {
@@ -400,12 +397,6 @@ impl Tunables {
                         )));
                     }
                 };
-                if decl.instance {
-                    return Err(Error::Annotation(format!(
-                        "{at}: `{}` is an instance field: only static fields can be tuned",
-                        decl.name
-                    )));
-                }
                 let Some((initial, is_int)) = literal(decl.init) else {
                     return Err(Error::Annotation(format!(
                         "{at}: `{}` is not initialised with a number literal",
@@ -644,12 +635,13 @@ mod tests {
         \tstatic UNTYPED = 2 // @tune 0 5 real\n\
         \tstatic real OTHER = 1.5\n\
         \tinteger count = 0\n\
+        \tpublic real share = 0.75 // @tune 0 1\n\
         \tstatic value() { return HORIZON * DEPTH }\n\
         }\n\
         class Team { private static real FEAR = 1.5 // @tune 0.5 3\n}\n";
 
     #[test]
-    fn discovers_static_fields() {
+    fn discovers_class_fields() {
         let t = Tunables::discover(&bundle(&[("main.ls", CLASSES)])).unwrap();
         assert_eq!(
             t.names(),
@@ -659,6 +651,7 @@ mod tests {
                 "Race.DEPTH",
                 "Race.W_A",
                 "Race.UNTYPED",
+                "Race.share",
                 "Team.FEAR"
             ]
         );
@@ -673,11 +666,12 @@ mod tests {
             (Kind::Real, -0.25, Some(0.05))
         );
         assert_eq!(p[4].kind, Kind::Real);
-        assert_eq!((p[5].min, p[5].max, p[5].line), (0.5, 3.0, 12));
+        assert_eq!((p[5].kind, p[5].initial, p[5].line), (Kind::Real, 0.75, 10));
+        assert_eq!((p[6].min, p[6].max, p[6].line), (0.5, 3.0, 13));
         let b = bundle(&[("main.ls", CLASSES)]);
         let same = t.apply(&b, &t.values(&t.initial_point())).unwrap();
         assert_eq!(same.hash(), b.hash());
-        let out = t.apply(&b, &[0.5, 4.5, 7.0, 0.3, 3.0, 2.0]).unwrap();
+        let out = t.apply(&b, &[0.5, 4.5, 7.0, 0.3, 3.0, 0.5, 2.0]).unwrap();
         assert_eq!(
             out.files["main.ls"],
             CLASSES
@@ -685,6 +679,7 @@ mod tests {
                 .replace("DEPTH = 4", "DEPTH = 7")
                 .replace("W_A = -0.25", "W_A = 0.3")
                 .replace("UNTYPED = 2", "UNTYPED = 3.0")
+                .replace("share = 0.75", "share = 0.5")
                 .replace("FEAR = 1.5", "FEAR = 2.0")
         );
         let again = Tunables::discover(&out).unwrap();
@@ -692,28 +687,27 @@ mod tests {
         assert_eq!(again.params[1].initial, 4.5);
         // Selection by the qualified name.
         assert_eq!(
-            t.select(&["Team.FEAR".into()]).unwrap().names(),
-            ["Team.FEAR"]
+            t.select(&["Team.FEAR".into(), "Race.share".into()])
+                .unwrap()
+                .names(),
+            ["Race.share", "Team.FEAR"]
         );
     }
 
     #[test]
-    fn rejects_bad_static_fields() {
+    fn rejects_bad_class_fields() {
         for (src, why) in [
-            (
-                "class C { integer x = 1 // @tune 0 2\n}\n",
-                "instance field",
-            ),
             ("class C { static x = y // @tune 0 2\n}\n", "number literal"),
+            ("class C { real x // @tune 0 2\n}\n", "class field"),
             (
                 "class C { static f() { var a = 1 // @tune 0 2\n} }\n",
-                "static class field",
+                "class field",
             ),
         ] {
             let e = Tunables::discover(&bundle(&[("main.ls", src)])).unwrap_err();
             assert!(e.to_string().contains(why), "{src}: {e}");
         }
-        // The same static field tuned in two files.
+        // The same field tuned in two files.
         let twice = "class C { static X = 1 // @tune 0 2\n}\n";
         let e = Tunables::discover(&bundle(&[("a.ls", twice), ("b.ls", twice)])).unwrap_err();
         assert!(e.to_string().contains("already"), "{e}");
