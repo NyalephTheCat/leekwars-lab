@@ -2184,6 +2184,30 @@ dependencies = [
 ]
 
 [[patch.unused]]
+name = "lab-arena"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-jobs"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-ledger"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-loadout"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-search"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-tune"
+version = "0.1.0"
+
+[[patch.unused]]
 name = "leekwars-api"
 version = "0.1.2"
 
@@ -2217,6 +2241,30 @@ version = "0.1.0"
 
 [[patch.unused]]
 name = "leekwars-wasm"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-arena"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-jobs"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-ledger"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-loadout"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-search"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "lab-tune"
 version = "0.1.0"
 
 [[patch.unused]]

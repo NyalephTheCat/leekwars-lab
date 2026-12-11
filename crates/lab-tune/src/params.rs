@@ -2,15 +2,19 @@
 //!
 //! # Grammar
 //!
-//! A tunable constant is a **top-level** `global` or `var` declaration of a single variable
-//! initialised with a number literal, followed **on the same line** by a line comment whose
-//! text starts with `@tune`:
+//! A tunable constant is a **top-level** `global` or `var` declaration of a single variable,
+//! or a **static field** of a top-level class, initialised with a number literal, followed
+//! **on the same line** by a line comment whose text starts with `@tune`:
 //!
 //! ```text
 //! declaration := ("global" | "var") [type] NAME "=" ["-"] NUMBER [";"]   (one item on the line)
+//!              | [access] "static" ["final"] [type] NAME "=" ["-"] NUMBER [";"]   (in a class)
 //! annotation  := "//" "@tune" MIN MAX { OPTION }
 //! OPTION      := "int" | "real" | "log" | "step=" NUMBER
 //! ```
+//!
+//! A static field's parameter is named `Class.FIELD` (the way the AI reads it), a global's by
+//! its own name. An instance field cannot be tuned (each object would carry its own value).
 //!
 //! - `MIN MAX`: the range searched (inclusive, `MIN < MAX`); the current value may lie outside
 //!   it (the search then starts from the nearest bound).
@@ -36,7 +40,7 @@
 use std::collections::BTreeMap;
 
 use lab_ledger::AiBundle;
-use leekscript_syntax::ast::{CommentKind, ExprKind, Stmt, StmtKind, UnaryOp, VarItem};
+use leekscript_syntax::ast::{CommentKind, Expr, ExprKind, MemberKind, Stmt, StmtKind, UnaryOp};
 use leekscript_syntax::{ParseOptions, Version};
 use serde::{Deserialize, Serialize};
 
@@ -65,7 +69,7 @@ pub enum Scale {
 /// A tunable constant of an AI.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Param {
-    /// Variable name.
+    /// Variable name (`Class.FIELD` for a static field).
     pub name: String,
     /// File of the bundle.
     pub file: String,
@@ -183,8 +187,7 @@ fn decimals_of(s: &str) -> u32 {
 }
 
 /// A number literal initialiser: (value, is an integer literal).
-fn literal(item: &VarItem) -> Option<(f64, bool)> {
-    let init = item.init.as_ref()?;
+fn literal(init: &Expr) -> Option<(f64, bool)> {
     let (lit, negate) = match &init.kind {
         ExprKind::Number(n) => (n, false),
         ExprKind::Unary {
@@ -226,12 +229,51 @@ impl Line {
     }
 }
 
-fn declared_items(stmt: &Stmt) -> &[VarItem] {
-    match &stmt.kind {
+/// A declaration with an initialiser a `@tune` comment can follow.
+struct Decl<'a> {
+    /// The parameter's name: the variable's, or `Class.FIELD`.
+    name: String,
+    init: &'a Expr,
+    /// An instance field (reported: only static fields can be tuned).
+    instance: bool,
+}
+
+/// The initialised declarations of a top-level statement: its global or `var` items, or its
+/// class's fields.
+fn declarations(stmt: &Stmt) -> Vec<Decl<'_>> {
+    let items = match &stmt.kind {
         StmtKind::Global(g) => &g.items,
         StmtKind::Var(v) => &v.items,
-        _ => &[],
-    }
+        StmtKind::Class(class) => {
+            return class
+                .members
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    MemberKind::Field {
+                        name,
+                        init: Some(init),
+                        ..
+                    } => Some(Decl {
+                        name: format!("{}.{}", class.name.name, name.name),
+                        init,
+                        instance: m.static_span.is_none(),
+                    }),
+                    _ => None,
+                })
+                .collect();
+        }
+        _ => return Vec::new(),
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            item.init.as_ref().map(|init| Decl {
+                name: item.name.name.clone(),
+                init,
+                instance: false,
+            })
+        })
+        .collect()
 }
 
 /// What a `@tune` comment says.
@@ -318,16 +360,14 @@ impl Tunables {
             }
             let parsed = leekscript_syntax::parse(text, &ParseOptions::new(version));
             let lines = Line::new(text);
-            // Tunable items by the line their initialiser ends on.
-            let mut by_line: BTreeMap<u32, Vec<&VarItem>> = BTreeMap::new();
+            // Tunable declarations by the line their initialiser ends on.
+            let mut by_line: BTreeMap<u32, Vec<Decl<'_>>> = BTreeMap::new();
             for stmt in &parsed.program.statements {
-                for item in declared_items(stmt) {
-                    if let Some(init) = &item.init {
-                        by_line
-                            .entry(lines.of(init.span.end as usize))
-                            .or_default()
-                            .push(item);
-                    }
+                for decl in declarations(stmt) {
+                    by_line
+                        .entry(lines.of(decl.init.span.end as usize))
+                        .or_default()
+                        .push(decl);
                 }
             }
             for c in &parsed.program.comments {
@@ -340,19 +380,18 @@ impl Tunables {
                 };
                 let line = lines.of(c.span.start as usize);
                 let at = format!("{file}:{line}");
-                let items: Vec<&VarItem> = by_line
+                let decls: Vec<&Decl<'_>> = by_line
                     .get(&line)
                     .into_iter()
                     .flatten()
-                    .copied()
-                    .filter(|i| i.init.as_ref().is_some_and(|e| e.span.end <= c.span.start))
+                    .filter(|d| d.init.span.end <= c.span.start)
                     .collect();
-                let item = match items[..] {
-                    [item] => item,
+                let decl = match decls[..] {
+                    [decl] => decl,
                     [] => {
                         return Err(Error::Annotation(format!(
                             "{at}: `@tune` must follow a top-level `global` or `var` \
-                             declaration on the same line"
+                             declaration, or a static class field, on the same line"
                         )));
                     }
                     _ => {
@@ -361,10 +400,16 @@ impl Tunables {
                         )));
                     }
                 };
-                let Some((initial, is_int)) = literal(item) else {
+                if decl.instance {
+                    return Err(Error::Annotation(format!(
+                        "{at}: `{}` is an instance field: only static fields can be tuned",
+                        decl.name
+                    )));
+                }
+                let Some((initial, is_int)) = literal(decl.init) else {
                     return Err(Error::Annotation(format!(
                         "{at}: `{}` is not initialised with a number literal",
-                        item.name.name
+                        decl.name
                     )));
                 };
                 let Annotation {
@@ -375,15 +420,15 @@ impl Tunables {
                     decimals,
                     scale,
                 } = parse_annotation(rest, is_int, &at)?;
-                let span = item.init.as_ref().map(|e| e.span).unwrap_or_default();
-                if let Some(other) = params.iter().find(|p| p.name == item.name.name) {
+                let span = decl.init.span;
+                if let Some(other) = params.iter().find(|p| p.name == decl.name) {
                     return Err(Error::Annotation(format!(
                         "{at}: `{}` is already tuned at {}:{}",
-                        item.name.name, other.file, other.line
+                        decl.name, other.file, other.line
                     )));
                 }
                 params.push(Param {
-                    name: item.name.name.clone(),
+                    name: decl.name.clone(),
                     file: file.clone(),
                     line,
                     span: (span.start, span.end),
@@ -588,6 +633,90 @@ mod tests {
         let a = &t.params[0];
         assert_eq!(a.format(1.0 / 3.0), "0.3333");
         assert_eq!(a.format(1.0), "1.0");
+    }
+
+    const CLASSES: &str = "// @version:4\n\
+        global W_A = 0.5 // @tune 0 1\n\
+        class Race {\n\
+        \tstatic real HORIZON = 3.0 // @tune 1 6\n\
+        \tstatic integer DEPTH = 4 // @tune 1 10\n\
+        \tstatic final real W_A = -0.25 // @tune -1 1 step=0.05\n\
+        \tstatic UNTYPED = 2 // @tune 0 5 real\n\
+        \tstatic real OTHER = 1.5\n\
+        \tinteger count = 0\n\
+        \tstatic value() { return HORIZON * DEPTH }\n\
+        }\n\
+        class Team { private static real FEAR = 1.5 // @tune 0.5 3\n}\n";
+
+    #[test]
+    fn discovers_static_fields() {
+        let t = Tunables::discover(&bundle(&[("main.ls", CLASSES)])).unwrap();
+        assert_eq!(
+            t.names(),
+            [
+                "W_A",
+                "Race.HORIZON",
+                "Race.DEPTH",
+                "Race.W_A",
+                "Race.UNTYPED",
+                "Team.FEAR"
+            ]
+        );
+        let p = &t.params;
+        assert_eq!(
+            (p[1].kind, p[1].initial, p[1].line, p[1].text.as_str()),
+            (Kind::Real, 3.0, 4, "3.0")
+        );
+        assert_eq!((p[2].kind, p[2].initial), (Kind::Integer, 4.0));
+        assert_eq!(
+            (p[3].kind, p[3].initial, p[3].step),
+            (Kind::Real, -0.25, Some(0.05))
+        );
+        assert_eq!(p[4].kind, Kind::Real);
+        assert_eq!((p[5].min, p[5].max, p[5].line), (0.5, 3.0, 12));
+        let b = bundle(&[("main.ls", CLASSES)]);
+        let same = t.apply(&b, &t.values(&t.initial_point())).unwrap();
+        assert_eq!(same.hash(), b.hash());
+        let out = t.apply(&b, &[0.5, 4.5, 7.0, 0.3, 3.0, 2.0]).unwrap();
+        assert_eq!(
+            out.files["main.ls"],
+            CLASSES
+                .replace("HORIZON = 3.0", "HORIZON = 4.5")
+                .replace("DEPTH = 4", "DEPTH = 7")
+                .replace("W_A = -0.25", "W_A = 0.3")
+                .replace("UNTYPED = 2", "UNTYPED = 3.0")
+                .replace("FEAR = 1.5", "FEAR = 2.0")
+        );
+        let again = Tunables::discover(&out).unwrap();
+        assert_eq!(again.names(), t.names());
+        assert_eq!(again.params[1].initial, 4.5);
+        // Selection by the qualified name.
+        assert_eq!(
+            t.select(&["Team.FEAR".into()]).unwrap().names(),
+            ["Team.FEAR"]
+        );
+    }
+
+    #[test]
+    fn rejects_bad_static_fields() {
+        for (src, why) in [
+            (
+                "class C { integer x = 1 // @tune 0 2\n}\n",
+                "instance field",
+            ),
+            ("class C { static x = y // @tune 0 2\n}\n", "number literal"),
+            (
+                "class C { static f() { var a = 1 // @tune 0 2\n} }\n",
+                "static class field",
+            ),
+        ] {
+            let e = Tunables::discover(&bundle(&[("main.ls", src)])).unwrap_err();
+            assert!(e.to_string().contains(why), "{src}: {e}");
+        }
+        // The same static field tuned in two files.
+        let twice = "class C { static X = 1 // @tune 0 2\n}\n";
+        let e = Tunables::discover(&bundle(&[("a.ls", twice), ("b.ls", twice)])).unwrap_err();
+        assert!(e.to_string().contains("already"), "{e}");
     }
 
     #[test]
