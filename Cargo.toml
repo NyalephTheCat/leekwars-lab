@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
@@ -11,12 +11,12 @@ repository = "https://github.com/NyalephTheCat/leekwars-lab"
 authors = ["NyalephTheCat"]
 
 [workspace.dependencies]
-lab-ledger = { path = "crates/lab-ledger", version = "0.3.1" }
-lab-arena = { path = "crates/lab-arena", version = "0.3.1" }
-lab-jobs = { path = "crates/lab-jobs", version = "0.3.1" }
-lab-loadout = { path = "crates/lab-loadout", version = "0.3.1" }
-lab-tune = { path = "crates/lab-tune", version = "0.3.1" }
-lab-search = { path = "crates/lab-search", version = "0.3.1" }
+lab-ledger = { path = "crates/lab-ledger", version = "0.3.2" }
+lab-arena = { path = "crates/lab-arena", version = "0.3.2" }
+lab-jobs = { path = "crates/lab-jobs", version = "0.3.2" }
+lab-loadout = { path = "crates/lab-loadout", version = "0.3.2" }
+lab-tune = { path = "crates/lab-tune", version = "0.3.2" }
+lab-search = { path = "crates/lab-search", version = "0.3.2" }
 
 # leekwars-core: git tag until published on crates.io (local checkouts via the umbrella [patch]).
 leekwars-data = { git = "https://github.com/NyalephTheCat/leekwars-core", tag = "v0.1.2", version = "0.1.2" }
