@@ -27,6 +27,9 @@ pub fn scenario(boss: &str, builds: &[Build], ai: &Ai, seed: i32, max_turns: i32
         .iter()
         .enumerate()
         .map(|(k, b)| Entity {
+            kind: None,
+            chest: None,
+            loot: None,
             id: Some(k as i64 + 1),
             name: Some(if b.name.is_empty() {
                 format!("L{}", k + 1)

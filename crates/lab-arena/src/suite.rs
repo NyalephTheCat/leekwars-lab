@@ -801,6 +801,9 @@ impl Suite {
         let build = &self.builds[b];
         let id = slot as i64 + 1;
         Entity {
+            kind: None,
+            chest: None,
+            loot: None,
             id: Some(id),
             name: Some(format!("L{id}")),
             farmer: Some(farmer),

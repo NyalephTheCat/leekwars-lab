@@ -24,11 +24,11 @@ leekwars-fightlog = { git = "https://github.com/NyalephTheCat/leekwars-core", ta
 
 # leekwars-generator: git tag until published on crates.io (B-002); local checkout via the
 # umbrella [patch].
-leekwars-engine = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.7", version = "0.1.0" }
-leekwars-ls = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.7", version = "0.1.0" }
-leekwars-scenario = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.7", version = "0.1.0" }
-leekwars-batch = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.7", version = "0.1.0" }
-leekwars-controller = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.7", version = "0.1.0" }
+leekwars-engine = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.8", version = "0.1.0" }
+leekwars-ls = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.8", version = "0.1.0" }
+leekwars-scenario = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.8", version = "0.1.0" }
+leekwars-batch = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.8", version = "0.1.0" }
+leekwars-controller = { git = "https://github.com/NyalephTheCat/leekwars-generator", tag = "v0.2.8", version = "0.1.0" }
 
 # leekscript-rs: git tag until published on crates.io (local checkout via the umbrella [patch]).
 leekscript-syntax = { git = "https://github.com/NyalephTheCat/leekscript-rs", tag = "v0.24.0", version = "0.1.0" }
