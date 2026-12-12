@@ -2,6 +2,7 @@
 //! `lab-ledger` and `lab-arena`; see `docs/cli.md`.
 
 mod boss;
+mod fight;
 mod jobs;
 mod loadout;
 mod plan;
@@ -60,6 +61,9 @@ enum Command {
         #[command(subcommand)]
         action: SuiteAction,
     },
+    /// A few fights of A against B, shown one by one (debugging): AI errors, operations,
+    /// debug lines; AIs from the ledger or folders on disk.
+    Fight(Box<fight::FightArgs>),
     /// Sequential match of A against B: paired fights until the test decides.
     Match(MatchArgs),
     /// Scorecard of an AI against opponents, per fight type.
@@ -355,6 +359,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Plan { action } => plan::plan(action, cli.db.as_deref(), json),
         Command::Gate(args) => versions::gate(*args, &mut connect(cli.db.as_deref())?, json),
         Command::Boss { action } => boss::boss(action, &mut connect(cli.db.as_deref())?, json),
+        Command::Fight(args) => fight::fight(*args, &mut connect(cli.db.as_deref())?, json),
         Command::Profile(args) => profile::profile(*args, &mut connect(cli.db.as_deref())?, json),
     }
 }
@@ -567,7 +572,13 @@ fn suite(action: SuiteAction, ledger: &mut Ledger, json: bool) -> Result<()> {
 }
 
 /// The game data of a run.
-fn load_data(path: Option<&Path>) -> Result<GameData> {
+/// The game data of a command playing `suites` (ledger references): in a directory of
+/// snapshots, the one they require (`data = …`) if they agree on one, else the latest.
+fn load_data<S: AsRef<str>>(
+    path: Option<&Path>,
+    ledger: &mut Ledger,
+    suites: &[S],
+) -> Result<GameData> {
     let path = match path {
         Some(p) => p.to_path_buf(),
         None => match std::env::var_os("LEEKWARS_PRIVATE") {
@@ -575,7 +586,17 @@ fn load_data(path: Option<&Path>) -> Result<GameData> {
             None => bail!("no game data: pass --data or set LEEKWARS_DATA or LEEKWARS_PRIVATE"),
         },
     };
-    Ok(GameData::load(&path)?)
+    let mut pins = std::collections::BTreeSet::new();
+    for s in suites {
+        let record = ledger.suite(s.as_ref())?;
+        pins.insert(lab_arena::Suite::from_json(&record.content)?.data);
+    }
+    // Suites requiring different data, or some none: the latest (load_suite says which fails).
+    let pin = match (pins.len(), pins.first()) {
+        (1, Some(Some(v))) => Some(v.as_str()),
+        _ => None,
+    };
+    Ok(GameData::load_pinned(&path, pin)?)
 }
 
 fn mode(run: &RunArgs) -> Result<Mode> {
@@ -667,7 +688,7 @@ fn cache_dir() -> Result<PathBuf> {
 }
 
 fn run_match(args: MatchArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
-    let data = load_data(args.run.data.as_deref())?;
+    let data = load_data(args.run.data.as_deref(), ledger, &[&args.suite])?;
     let mut arena = arena(ledger, &data, &args.run)?;
     let a = arena.load_ai(&args.a)?;
     let b = arena.load_ai(&args.b)?;
@@ -786,7 +807,8 @@ fn scorecard(args: ScorecardArgs, ledger: &mut Ledger, json: bool) -> Result<()>
         ids.dedup();
         match_ids = ids;
     } else {
-        let data = load_data(args.run.data.as_deref())?;
+        let refs: Vec<String> = suites.iter().map(|s| format!("#{}", s.id)).collect();
+        let data = load_data(args.run.data.as_deref(), ledger, &refs)?;
         let mut arena = arena(ledger, &data, &args.run)?;
         let a = arena.load_ai(&format!("#{}", ai.id))?;
         let mut ids = Vec::new();
@@ -877,7 +899,11 @@ fn matrix(args: MatrixArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         }
         among
     } else {
-        let data = load_data(args.run.data.as_deref())?;
+        let data = load_data(
+            args.run.data.as_deref(),
+            ledger,
+            &[format!("#{}", suite_rec.id)],
+        )?;
         let mut arena = arena(ledger, &data, &args.run)?;
         let (rec, suite) = arena.load_suite(&format!("#{}", suite_rec.id))?;
         let loaded = ais

@@ -777,6 +777,8 @@ dependencies = [
  "lab-tune",
  "leekwars-batch",
  "leekwars-data",
+ "leekwars-ls",
+ "leekwars-scenario",
  "serde",
  "serde_json",
  "tempfile",

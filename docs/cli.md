@@ -48,7 +48,7 @@ Options shared by `match`, `scorecard` and `matrix`:
 | `--jit` | run AIs with the Cranelift JIT |
 | `--plugin` | run AIs from native plugins compiled ahead of time (cached in `~/.cache/leekwars/lab/plugins/<engine>`) — the fastest |
 | `--threads N` | worker threads (default: all CPUs) |
-| `--data PATH` | game data: snapshot directory, directory of snapshots (latest) or `get-all` JSON (default `$LEEKWARS_DATA`, else `$LEEKWARS_PRIVATE/data/game`) |
+| `--data PATH` | game data: snapshot directory, directory of snapshots or `get-all` JSON (default `$LEEKWARS_DATA`, else `$LEEKWARS_PRIVATE/data/game`). In a directory of snapshots, the one the command's suites require (`data = …`) when they agree on one, else the latest: fetching newer data does not stop suites pinned to older data |
 | `--round N` | pairs per round (default 4 per thread, at least 16; 128 with `--distributed`); does not change results |
 | `--distributed` | play the fights on `lab worker` processes of any machine reaching the ledger (same engine build) instead of local threads; same results ([Distributed jobs](jobs.md)) |
 | `--job-pairs N` | pairs per job with `--distributed` (default 4) |
@@ -83,6 +83,24 @@ lab matrix <A> <B> [<C>…] --suite S [--pairs 50] [--from-ledger [--allow-mixed
 (`--vs sprout@v1,verdant`). `scorecard` plays `--pairs` pairs per (suite, opponent) — or, with `--from-ledger`, reads the
 fights already stored — and prints and stores the scorecard. `matrix` plays every couple of AIs
 and prints the score matrix with Bradley–Terry ratings.
+
+## Debug fights
+
+```sh
+lab fight <A> <B> --suite S [--pairs 2] [--first 0] [--debug] [--errors 6] [--cores N]
+          [--register-a KEY=VALUE …] [--register-b KEY=VALUE …] [--save out.jsonl] [--scenarios sc.jsonl]
+```
+
+A few fights shown one by one, not a measure (matches and ratings come from `lab match`): the
+suite's pairs `--first`… (the pairs `lab match` plays), each twice with the sides swapped; per
+fight the winner, turns, both sides' most operations in a turn and their AI errors (`debugE` and
+system errors, the first `--errors`), and with `--debug` A's `debug`/`debugW` lines. An AI is a
+ledger reference (`verdant`, `sprout@HEAD~1`) or a folder read as it is on disk (`DIR:entry.ls`,
+or `DIR` when one file is included by no other), so a working tree is tried without
+registering it; registers (`--register-a sprout-debug=1`) are set on that side's leeks.
+`--save` writes the fight results (`leekwars-scenario` JSON lines: record, AI logs, operations
+per turn, registers), `--scenarios` the scenarios themselves (for other runners, the Java
+oracle included). Fights run on up to 4 threads (`--threads`); `--jit` as elsewhere.
 
 ## Operation profiles
 

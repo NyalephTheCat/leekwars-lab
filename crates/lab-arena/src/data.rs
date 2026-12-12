@@ -40,6 +40,14 @@ impl GameData {
     /// of a directory of snapshots, or a plain `data/get-all` JSON file (its version is then
     /// `file` and the hash of its bytes).
     pub fn load(path: &Path) -> Result<Self, Error> {
+        Self::load_pinned(path, None)
+    }
+
+    /// [`GameData::load`], except that in a directory of snapshots the one with master version
+    /// `pin` is loaded (the most recent of them), when given: the data a suite requires
+    /// (`data = …`), so fetching newer data does not stop older suites. A snapshot directory
+    /// or a file is loaded as it is, whatever `pin` says.
+    pub fn load_pinned(path: &Path, pin: Option<&str>) -> Result<Self, Error> {
         use leekwars_data::snapshot::SnapshotDir;
         if path.is_file() {
             let bytes =
@@ -60,8 +68,17 @@ impl GameData {
         let dir = if path.join("snapshot.toml").is_file() {
             SnapshotDir::open(path).map_err(err)?
         } else {
-            SnapshotDir::latest(path)
-                .map_err(err)?
+            let mut all = SnapshotDir::list(path).map_err(err)?;
+            if let Some(pin) = pin {
+                all.retain(|d| d.manifest().master_version == pin);
+                if all.is_empty() {
+                    return Err(Error::Data(format!(
+                        "no snapshot of game data {pin} under {} (the suite requires it)",
+                        path.display()
+                    )));
+                }
+            }
+            all.pop()
                 .ok_or_else(|| Error::Data(format!("no snapshot under {}", path.display())))?
         };
         let manifest = dir.manifest();

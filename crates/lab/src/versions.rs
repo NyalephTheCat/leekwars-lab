@@ -367,7 +367,7 @@ pub fn gate(args: GateArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
         same_pairs: args.same_pairs,
     };
     params.validate()?;
-    let data = load_data(args.run.data.as_deref())?;
+    let data = load_data(args.run.data.as_deref(), ledger, &args.suites)?;
     let mut arena = arena(ledger, &data, &args.run)?;
     let cand = arena.load_ai(&format!("#{}", candidate.id))?;
     let base = arena.load_ai(&format!("#{}", baseline.ai_id))?;

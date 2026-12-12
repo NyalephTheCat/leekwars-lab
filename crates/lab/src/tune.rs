@@ -222,7 +222,11 @@ fn start(a: StartArgs, ledger: &mut Ledger, json: bool) -> Result<()> {
 }
 
 fn drive(ledger: &mut Ledger, run: &RunArgs, json: bool, plan: Plan) -> Result<()> {
-    let data = crate::load_data(run.data.as_deref())?;
+    let suite = match &plan {
+        Plan::Start(setup) => setup.suite.clone(),
+        Plan::Resume(id) => format!("#{}", ledger.tune_run(*id)?.suite_id),
+    };
+    let data = crate::load_data(run.data.as_deref(), ledger, &[suite])?;
     let mut arena = crate::arena(ledger, &data, run)?;
     let round = crate::round(run, arena.threads());
     let threads = arena.threads();

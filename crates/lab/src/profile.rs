@@ -53,7 +53,7 @@ pub fn profile(args: ProfileArgs, ledger: &mut Ledger, json: bool) -> Result<()>
             _ => bail!("--entity: `mine` or a leek number from 1, not `{k}`"),
         },
     };
-    let data = load_data(args.run.data.as_deref())?;
+    let data = load_data(args.run.data.as_deref(), ledger, &[&args.suite])?;
     let mut arena = arena(ledger, &data, &args.run)?;
     let a = arena.load_ai(&args.ai)?;
     let b = match &args.vs {
