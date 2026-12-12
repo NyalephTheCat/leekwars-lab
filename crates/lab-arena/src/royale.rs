@@ -8,7 +8,8 @@
 //!
 //! Ranks: leeks alive at the end share rank 1; the others follow in reverse order of death,
 //! leeks dying during the same entity's turn sharing a rank (an area hit, a poison tick). A
-//! leek resurrected after dying counts by its last death, or as alive. Summons are not ranked.
+//! leek resurrected after dying counts by its last death, or as alive. Summons and chests are
+//! not ranked.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Instant;
@@ -108,7 +109,9 @@ pub fn play_one(scenario: &Scenario, catalog: &Catalog, mode: &AiMode) -> Played
         Ok(out) => {
             let mut summary = FightSummary::from_output(scenario, &out);
             summary.elapsed = start.elapsed();
-            let ranks = ranks(&out, summary.entities.len());
+            // The leeks' slots come first; a suite's chests follow, unranked.
+            let leeks = summary.entities.iter().filter(|e| !e.chest).count();
+            let ranks = ranks(&out, leeks);
             Played {
                 outcome: Outcome::Done(summary),
                 ranks: Some(ranks),

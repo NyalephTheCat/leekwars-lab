@@ -99,6 +99,7 @@ pub fn default_settings() -> Suite {
         builds: Vec::new(),
         provenance: None,
         compositions: Vec::new(),
+        chests: None,
     }
 }
 
@@ -362,6 +363,7 @@ impl<'a> Evaluator<'a> {
                             index,
                             seed: p.seed,
                             builds: [p.a.clone(), p.b.clone()],
+                            chests: Vec::new(),
                         },
                         [ai, opp],
                     ),
@@ -370,6 +372,7 @@ impl<'a> Evaluator<'a> {
                             index,
                             seed: p.seed,
                             builds: [p.b.clone(), p.a.clone()],
+                            chests: Vec::new(),
                         },
                         [opp, ai],
                     ),

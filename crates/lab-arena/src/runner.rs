@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use lab_ledger::{
-    AiRecord, EngineVersion, FightRow, Ledger, MatchKind, MatchStatus, NewMatch, SuiteRecord,
+    AiRecord, ChestOutcome, EngineVersion, FightRow, Ledger, MatchKind, MatchStatus, NewMatch,
+    SuiteRecord,
 };
 use leekwars_batch::{AiMode, Batch, Cancel, Control, FightSummary, Outcome, Progress};
 use leekwars_ls::{AiPlugins, AiSource};
@@ -146,6 +147,9 @@ pub struct MatchReport {
     /// Battle royales: finishing ranks of each AI's leeks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub royale: Option<RoyaleStats>,
+    /// Suites with chests: the chests of the fights played here and who killed them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chests: Option<ChestStats>,
     /// A's score and Elo difference.
     pub estimate: Estimate,
     /// Final log-likelihood ratios (sequential).
@@ -197,6 +201,26 @@ pub struct RoyaleStats {
     pub b_won: u64,
 }
 
+/// The chests of a match's fights (those played locally: distributed workers do not report
+/// them) and who killed them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChestStats {
+    /// Fights with at least one chest.
+    pub fights: u64,
+    /// Chests.
+    pub chests: u64,
+    /// Chests killed by A's leeks (and their summons).
+    pub a_killed: u64,
+    /// Chests killed by B's leeks.
+    pub b_killed: u64,
+    /// A's leeks killed by a chest.
+    #[serde(default)]
+    pub a_victims: u64,
+    /// B's leeks killed by a chest.
+    #[serde(default)]
+    pub b_victims: u64,
+}
+
 /// Runs matches and stores them.
 pub struct Arena<'a> {
     ledger: &'a mut Ledger,
@@ -239,6 +263,7 @@ struct Tally {
     runs: [i64; 2],
     max_ops: [i64; 2],
     errors: [u64; 2],
+    chests: ChestStats,
 }
 
 impl Tally {
@@ -277,6 +302,14 @@ impl Tally {
             self.max_ops[1] = self.max_ops[1].max(f.max_ops[b]);
             self.errors[0] += f.errors[a].max(0) as u64;
             self.errors[1] += f.errors[b].max(0) as u64;
+            if let Some(c) = &f.chests {
+                self.chests.fights += 1;
+                self.chests.chests += u64::from(c.count);
+                self.chests.a_killed += u64::from(c.killed[a]);
+                self.chests.b_killed += u64::from(c.killed[b]);
+                self.chests.a_victims += u64::from(c.victims[a]);
+                self.chests.b_victims += u64::from(c.victims[b]);
+            }
         }
         self.test_counts.add(points);
         if let Some(s) = &mut self.scores {
@@ -789,6 +822,7 @@ impl<'a> Arena<'a> {
             pentanomial: tally.test_counts,
             scores: tally.scores.clone(),
             royale: tally.royale(),
+            chests: (tally.chests.fights > 0).then_some(tally.chests),
             estimate: tally.estimate(),
             llr: test.as_ref().map(SequentialTest::llr),
             bounds: test.as_ref().map(|t| t.params.sprt.bounds()),
@@ -843,7 +877,7 @@ pub fn fight_row(
         // A side is every other slot (each slot its own engine team).
         [0, 1].map(|side| {
             let mut t = leekwars_batch::TeamTotals::default();
-            for e in s.entities.iter().filter(|e| e.team % 2 == side) {
+            for e in s.entities.iter().filter(|e| !e.chest && e.team % 2 == side) {
                 t.ops += e.ops;
                 t.ai_runs += e.ai_runs;
                 t.max_run_ops = t.max_run_ops.max(e.max_run_ops);
@@ -881,7 +915,44 @@ pub fn fight_row(
         ],
         duration_us: i64::try_from(s.elapsed.as_micros()).unwrap_or(i64::MAX),
         ranks: ranks.filter(|_| royale),
+        chests: chest_outcome(s, royale),
     }
+}
+
+/// The chests of a fight and the side of their killers (battle royales: side 1 is the even
+/// slots, each slot its own engine team); `None` without chests.
+fn chest_outcome(s: &FightSummary, royale: bool) -> Option<ChestOutcome> {
+    let mut out = ChestOutcome::default();
+    for chest in s.entities.iter().filter(|e| e.chest) {
+        out.count = out.count.saturating_add(1);
+        let killer = chest
+            .killer
+            .and_then(|k| s.entities.get(k))
+            .filter(|k| !k.chest && chest.life <= 0);
+        let side = killer.and_then(|k| match k.team {
+            t if royale => Some(t % 2),
+            t @ (0 | 1) => Some(t),
+            _ => None,
+        });
+        if let Some(side) = side {
+            out.killed[side] = out.killed[side].saturating_add(1);
+        }
+    }
+    for leek in s.entities.iter().filter(|e| !e.chest && e.life <= 0) {
+        let by_chest = leek
+            .killer
+            .and_then(|k| s.entities.get(k))
+            .is_some_and(|k| k.chest);
+        let side = if royale {
+            leek.team % 2
+        } else {
+            leek.team.min(1)
+        };
+        if by_chest {
+            out.victims[side] = out.victims[side].saturating_add(1);
+        }
+    }
+    (out.count > 0).then_some(out)
 }
 
 #[cfg(test)]
@@ -905,6 +976,7 @@ mod tests {
             errors: [0, 0],
             duration_us: 1234,
             ranks: None,
+            chests: None,
         }
     }
 

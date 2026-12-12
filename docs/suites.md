@@ -16,6 +16,7 @@ seed = 1                        # base seed of the pair derivation
 pairing = "near-level"          # random | mirror | near-level
 level_gap = 20                  # near-level: side 2 within this many levels of side 1
 data = "22e5a5835edc33d0"       # optional: required game data master_version
+chests = "real"                 # optional: off (default) | real | always | { probability = … }
 
 [[builds]]                      # listed builds (any number)
 name = "strength-tank"
@@ -111,3 +112,33 @@ limit = 400
 `lab match`, `lab gate`, `lab tune`, `lab scorecard` and `--distributed` take royale suites as
 any other (native AIs do not play them; `lab plan` and loadout evaluations play two-sided fights
 only). `suites/royale-public.toml` is a public example.
+
+## Chests
+
+On the site about one fight in 19 has a chest (wood, iron or diamond): an entity of its own team,
+hostile to everyone, placed as far from the nearest leek of each side; whoever lands the killing
+blow gets +10 / +50 / +100 permanent power (facts and evidence: leekwars-sprout
+`docs/chests.md`). The generator (v0.2.8+) plays them: a scenario entity `"type": "chest"` with its
+kind, the characteristics of real chests and a built-in chest AI (passive at full life; hurt, it
+heals and shields itself and throws rocks at the nearest entity in reach).
+
+A suite adds chests with `chests`:
+
+- `"off"` (or no `chests`): none. The suite stores and hashes exactly as before chests existed,
+  so the pairs and results of existing suites do not change.
+- `"real"`: as on the site: a chest in 5.3 % of the pairs, kinds weighted 41 / 43 / 16
+  (wood / iron / diamond), a second chest in 4 % of the fights with one.
+- `"always"`: a chest in every pair (same kind mix and second chests).
+- `{ probability = 0.2, kinds = [0, 1, 0], second = 0.0 }`: any rate and mix.
+
+Which pairs get chests and their kinds derive from the base seed and the pair index on a stream
+of their own: pair `k` has the same seed and builds as in the suite without chests, and both
+fights of a pair have the same chests. Each chest is its own team after the leeks' (in a battle
+royale, after every slot: chests are not ranked). Chests do not count for the win (a side wins
+when every enemy leek is dead), and their AI's operations are nobody's.
+
+`lab match` reports the chests of the fights it played, who killed them and the leeks they
+killed (`chests: 21 in 20 fights · killed by A 9, by B 7, 5 not killed · leeks they killed: A 1,
+B 0`; in the match summary too; fights played by `--distributed` workers are not counted). The `sprout-chests-solo`,
+`sprout-chests-team` and `sprout-chests-br` suites (`suites/`) have chests in every fight, on
+the random builds of sprout's `sprout-random-*` suites.

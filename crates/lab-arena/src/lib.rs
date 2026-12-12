@@ -35,9 +35,11 @@ pub use gate::{GateParams, GateReport, SuiteOutcome, SuiteResult};
 pub use profile::{EntityChoice, ProfileOptions, ProfileReport};
 pub use remote::{PairsRequest, RemotePairs};
 pub use report::{Matrix, Scorecard, ScorecardRow, matrix, scorecard};
-pub use runner::{Arena, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode, RoyaleStats};
+pub use runner::{
+    Arena, ChestStats, LoadedAi, MatchOptions, MatchProgress, MatchReport, Mode, RoyaleStats,
+};
 pub use stats::{Estimate, Pentanomial, ScoreSample, Sprt, TestParams, Verdict};
-pub use suite::{Cores, Suite, SuiteFile};
+pub use suite::{ChestRule, Cores, Suite, SuiteFile};
 
 /// What can go wrong.
 #[derive(Debug, thiserror::Error)]

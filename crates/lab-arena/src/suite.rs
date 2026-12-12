@@ -8,6 +8,11 @@
 //!
 //! Battle royales (`fight_type = "battle_royale"`, B-032) put `players` leeks in one fight,
 //! each its own team; AI A controls the even slots and B the odd ones, then the reverse.
+//!
+//! Chests (`chests`, [`ChestRule`]): the site adds a chest to about one fight in 19; a suite
+//! may do the same (`"real"`), always (`"always"`), or at any rate. Which pairs get chests,
+//! and of which kinds, derives from the base seed and the pair index only, on a stream of its
+//! own: the pairs' builds and seeds are those of the same suite without chests.
 
 use std::path::{Path, PathBuf};
 
@@ -240,6 +245,95 @@ pub struct SuiteFile {
     /// Builds drawn from a corpus.
     #[serde(default)]
     pub draw: Option<Draw>,
+    /// Chests in the fights (default none).
+    #[serde(default)]
+    pub chests: Option<ChestSetting>,
+}
+
+/// Chests in a suite file: a mode, or a rule.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ChestSetting {
+    /// `"off"`, `"real"` or `"always"`.
+    Mode(ChestMode),
+    /// Explicit rates.
+    Rule(ChestRule),
+}
+
+/// Chest modes of a suite file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ChestMode {
+    /// No chest.
+    Off,
+    /// As on the site: chests in [`REAL_CHEST_RATE`] of the fights, kinds and second chests at
+    /// the observed rates.
+    Real,
+    /// A chest in every fight (kinds and second chests at the observed rates).
+    Always,
+}
+
+/// Share of the site's solo, farmer and team fights with at least one chest (222 of 4,159
+/// garden, tournament and challenge fights read; leekwars-sprout `docs/chests.md`).
+pub const REAL_CHEST_RATE: f64 = 0.053;
+
+/// Weights of the wood, iron and diamond chests among the site's chests (96 / 101 / 39 of 236).
+pub const REAL_CHEST_KINDS: [u32; 3] = [41, 43, 16];
+
+/// Share of the site's fights with chests that have two (9 of 227).
+pub const REAL_SECOND_CHEST: f64 = 0.04;
+
+/// How a suite adds chests to its fights: each pair (both of its fights) gets a chest with
+/// probability `probability`, of a kind drawn with weights `kinds` (wood, iron, diamond),
+/// and then a second one (drawn alike) with probability `second`. Each chest is its own team,
+/// after the leeks' teams; the engine places it as far from both sides and it plays the
+/// generator's chest AI (`leekwars-scenario`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChestRule {
+    /// Chance that a pair's fights have chests, in [0, 1].
+    pub probability: f64,
+    /// Weights of wood, iron and diamond chests.
+    #[serde(default = "real_chest_kinds")]
+    pub kinds: [u32; 3],
+    /// Chance of a second chest in a fight with one, in [0, 1].
+    #[serde(default)]
+    pub second: f64,
+}
+
+fn real_chest_kinds() -> [u32; 3] {
+    REAL_CHEST_KINDS
+}
+
+impl ChestSetting {
+    /// The rule this setting means; `None` for no chest at all.
+    pub fn rule(&self) -> Result<Option<ChestRule>, Error> {
+        let rule = match self {
+            ChestSetting::Mode(ChestMode::Off) => return Ok(None),
+            ChestSetting::Mode(ChestMode::Real) => ChestRule {
+                probability: REAL_CHEST_RATE,
+                kinds: REAL_CHEST_KINDS,
+                second: REAL_SECOND_CHEST,
+            },
+            ChestSetting::Mode(ChestMode::Always) => ChestRule {
+                probability: 1.0,
+                kinds: REAL_CHEST_KINDS,
+                second: REAL_SECOND_CHEST,
+            },
+            ChestSetting::Rule(rule) => *rule,
+        };
+        let unit = |x: f64| (0.0..=1.0).contains(&x);
+        if !unit(rule.probability) || !unit(rule.second) {
+            return Err(Error::Suite(format!(
+                "chest probabilities {} and {} must be in [0, 1]",
+                rule.probability, rule.second
+            )));
+        }
+        if rule.kinds.iter().all(|&w| w == 0) {
+            return Err(Error::Suite("chest kind weights are all 0".into()));
+        }
+        Ok((rule.probability > 0.0).then_some(rule))
+    }
 }
 
 /// The current resolved-suite format.
@@ -281,6 +375,9 @@ pub struct Suite {
     /// draw kept them (`sides`): farmer and team pairs draw whole compositions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<Vec<usize>>,
+    /// Chests in the fights (absent: none; suites without chests keep their hash).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chests: Option<ChestRule>,
 }
 
 impl Suite {
@@ -341,6 +438,10 @@ pub struct PairSpec {
     /// Build indices of side 1 then side 2, `team_size` each. Battle royales: the builds of
     /// the even slots (0, 2, …) then of the odd slots.
     pub builds: [Vec<usize>; 2],
+    /// Kinds of the chests of its fights (1 wood, 2 iron, 3 diamond), each its own team after
+    /// the leeks'.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chests: Vec<u8>,
 }
 
 /// SplitMix64.
@@ -357,6 +458,24 @@ impl Rng {
 
     fn below(&mut self, n: usize) -> usize {
         (self.next() % n.max(1) as u64) as usize
+    }
+
+    /// Uniform in [0, 1).
+    fn unit(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// An index drawn with the given weights (not all 0).
+    fn weighted(&mut self, weights: &[u32]) -> usize {
+        let total: u64 = weights.iter().map(|&w| u64::from(w)).sum();
+        let mut x = self.next() % total.max(1);
+        for (i, &w) in weights.iter().enumerate() {
+            if x < u64::from(w) {
+                return i;
+            }
+            x -= u64::from(w);
+        }
+        weights.len() - 1
     }
 }
 
@@ -478,6 +597,12 @@ impl SuiteFile {
             builds,
             provenance,
             compositions,
+            chests: self
+                .chests
+                .as_ref()
+                .map(ChestSetting::rule)
+                .transpose()?
+                .flatten(),
         })
     }
 }
@@ -669,8 +794,34 @@ impl Suite {
         lab_ledger::sha256_hex(self.to_json().to_string().as_bytes())
     }
 
-    /// Pair `index`: seed and builds, derived from the base seed and the index only.
+    /// Pair `index`: seed, builds and chests, derived from the base seed and the index only.
     pub fn pair(&self, index: u32) -> PairSpec {
+        let mut spec = self.pair_builds(index);
+        spec.chests = self.pair_chests(index);
+        spec
+    }
+
+    /// The chests of pair `index` ([`ChestRule`]), on a random stream of their own.
+    fn pair_chests(&self, index: u32) -> Vec<u8> {
+        let Some(rule) = &self.chests else {
+            return Vec::new();
+        };
+        let mut rng = Rng((self.seed ^ 0xC4E5_7000_0000_C4E5)
+            .wrapping_mul(0x2545_F491_4F6C_DD1D)
+            .wrapping_add(u64::from(index).wrapping_mul(0x9E37_79B9_7F4A_7C15)));
+        rng.next();
+        if rng.unit() >= rule.probability {
+            return Vec::new();
+        }
+        let mut chests = vec![rng.weighted(&rule.kinds) as u8 + 1];
+        if rng.unit() < rule.second {
+            chests.push(rng.weighted(&rule.kinds) as u8 + 1);
+        }
+        chests
+    }
+
+    /// The seed and builds of pair `index`.
+    fn pair_builds(&self, index: u32) -> PairSpec {
         let mut rng = Rng(self
             .seed
             .wrapping_mul(0x2545_F491_4F6C_DD1D)
@@ -709,6 +860,7 @@ impl Suite {
             index,
             seed,
             builds: [side1, side2],
+            chests: Vec::new(),
         }
     }
 
@@ -743,6 +895,7 @@ impl Suite {
             index,
             seed,
             builds: [side1, side2],
+            chests: Vec::new(),
         }
     }
 
@@ -792,6 +945,7 @@ impl Suite {
                 slots.iter().step_by(2).copied().collect(),
                 slots.iter().skip(1).step_by(2).copied().collect(),
             ],
+            chests: Vec::new(),
         }
     }
 
@@ -826,6 +980,25 @@ impl Suite {
             ai: Some(ai.clone()),
             registers: None,
         }
+    }
+
+    /// The chests of a pair, each its own team (no id); their leek ids follow the slots'.
+    fn chest_teams(&self, pair: &PairSpec) -> impl Iterator<Item = Team> + use<> {
+        let first = pair.builds[0].len() + pair.builds[1].len();
+        pair.chests
+            .clone()
+            .into_iter()
+            .enumerate()
+            .map(move |(k, kind)| Team {
+                id: 0,
+                name: None,
+                entities: vec![Entity {
+                    id: Some((first + k) as i64 + 1),
+                    kind: Some(Code::Name("chest".into())),
+                    chest: Some(Code::Number(i64::from(kind))),
+                    ..Entity::default()
+                }],
+            })
     }
 
     /// The fight of a pair with `ais[0]` on side 1 and `ais[1]` on side 2. Leek names and ids
@@ -870,6 +1043,7 @@ impl Suite {
                         )],
                     }
                 })
+                .chain(self.chest_teams(pair))
                 .collect();
             return Scenario {
                 id: Value::from(format!("{}/{}", self.name, pair.index)),
@@ -906,6 +1080,7 @@ impl Suite {
                     entities,
                 }
             })
+            .chain(self.chest_teams(pair))
             .collect();
         Scenario {
             id: Value::from(format!("{}/{}", self.name, pair.index)),
@@ -1251,6 +1426,87 @@ mod tests {
         .unwrap()
         .pair(0);
         assert_eq!(mirror.builds[0], mirror.builds[1]);
+    }
+
+    #[test]
+    fn chests_follow_their_rule_without_moving_the_pairs() {
+        let plain = SuiteFile::from_toml(FILE).unwrap().resolve(None).unwrap();
+        // No chest: the canonical JSON (so the hash) is that of a suite before chests.
+        assert!(plain.to_json().get("chests").is_none());
+        let with = |setting: &str| {
+            SuiteFile::from_toml(&format!("chests = {setting}\n{FILE}"))
+                .unwrap()
+                .resolve(None)
+        };
+        assert_eq!(with("'off'").unwrap().hash(), plain.hash());
+        assert_eq!(with("{ probability = 0.0 }").unwrap().hash(), plain.hash());
+        let always = with("'always'").unwrap();
+        assert_ne!(always.hash(), plain.hash());
+        let mut kinds = [0; 4];
+        let mut two = 0;
+        for i in 0..2000 {
+            let (p, c) = (plain.pair(i), always.pair(i));
+            assert_eq!((p.seed, &p.builds), (c.seed, &c.builds));
+            assert!(p.chests.is_empty());
+            assert!((1..=2).contains(&c.chests.len()));
+            two += usize::from(c.chests.len() == 2);
+            for &k in &c.chests {
+                kinds[usize::from(k)] += 1;
+            }
+            assert_eq!(c, always.pair(i));
+        }
+        // Observed mix: 41 / 43 / 16 %, a second chest in 4 % of the fights.
+        let total: usize = kinds.iter().sum();
+        let share = |k: usize| kinds[k] as f64 / total as f64;
+        assert!(
+            (share(1) - 0.41).abs() < 0.04 && (share(3) - 0.16).abs() < 0.03,
+            "{kinds:?}"
+        );
+        assert!((40..=120).contains(&two), "{two}");
+        let real = with("'real'").unwrap();
+        let some = (0..4000)
+            .filter(|&i| !real.pair(i).chests.is_empty())
+            .count();
+        assert!((150..=280).contains(&some), "{some}");
+        let iron = with("{ probability = 1.0, kinds = [0, 1, 0] }").unwrap();
+        assert!((0..50).all(|i| iron.pair(i).chests == [2]));
+        assert!(with("{ probability = 1.5 }").is_err());
+        assert!(with("{ probability = 1.0, kinds = [0, 0, 0] }").is_err());
+        assert!(SuiteFile::from_toml(&format!("chests = 'sometimes'\n{FILE}")).is_err());
+
+        // The chests follow the leeks, each its own team, in both fights of a pair.
+        let ai = Ai::default();
+        let pair = always.pair(0);
+        for scenario in always.pair_scenarios(&pair, &ai, &ai, Cores::default()) {
+            assert_eq!(scenario.teams.len(), 2 + pair.chests.len());
+            for (team, &kind) in scenario.teams[2..].iter().zip(&pair.chests) {
+                let e = &team.entities[0];
+                assert_eq!(e.kind, Some(Code::Name("chest".into())));
+                assert_eq!(e.chest, Some(Code::Number(i64::from(kind))));
+                assert_eq!(e.id, Some(3));
+            }
+        }
+    }
+
+    #[test]
+    fn royale_chests_come_after_the_slots() {
+        let mut file = royale_file();
+        file.chests = Some(ChestSetting::Mode(ChestMode::Always));
+        let suite = file.resolve(None).unwrap();
+        let pair = suite.pair(3);
+        let s = suite.scenario(&pair, [&Ai::default(), &Ai::default()]);
+        let players = pair.builds[0].len() + pair.builds[1].len();
+        assert_eq!(s.teams.len(), players + pair.chests.len());
+        assert!(
+            s.teams[..players]
+                .iter()
+                .all(|t| t.entities[0].kind.is_none())
+        );
+        assert!(
+            s.teams[players..]
+                .iter()
+                .all(|t| t.entities[0].chest.is_some())
+        );
     }
 
     #[test]

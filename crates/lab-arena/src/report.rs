@@ -291,6 +291,7 @@ mod tests {
                 errors: [0, 0],
                 duration_us: 10,
                 ranks: None,
+                chests: None,
             },
         }
     }

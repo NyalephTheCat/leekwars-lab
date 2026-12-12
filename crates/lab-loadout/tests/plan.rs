@@ -442,6 +442,7 @@ fn opponent_sides_are_real_compositions_near_our_mean_level() {
         builds: vec![b(100), b(104), b(200), b(196), b(50)],
         provenance: None,
         compositions: vec![vec![0, 1], vec![2, 3], vec![4]],
+        chests: None,
     };
     // Our side at levels 98 and 106 (mean 102): the 100/104 composition only.
     let o = opponent_sides(&suite, &[98, 106], 10, 50, 3);

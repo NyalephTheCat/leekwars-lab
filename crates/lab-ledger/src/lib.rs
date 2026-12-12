@@ -403,6 +403,23 @@ pub struct FightRow {
     /// odd ones. `None` for two-sided fights.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ranks: Option<Vec<i16>>,
+    /// The fight's chests and who killed them, for fights of suites with chests. Not stored
+    /// in the ledger: the match summary keeps the totals of the fights played locally.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chests: Option<ChestOutcome>,
+}
+
+/// The chests of a fight: how many, and how many each side killed (battle royales: side 1 is
+/// the even slots). The rest survived, or died by no entity's hand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChestOutcome {
+    /// Chests in the fight.
+    pub count: u8,
+    /// Chests killed by side 1's and side 2's leeks (and their summons).
+    pub killed: [u8; 2],
+    /// Leeks of side 1 and side 2 killed by a chest.
+    #[serde(default)]
+    pub victims: [u8; 2],
 }
 
 /// The score of the AI controlling the even slots of a battle royale (side 1) from the
@@ -1062,6 +1079,7 @@ impl Ledger {
                     errors: [r.get(18), r.get(19)],
                     duration_us: r.get(20),
                     ranks: r.get(21),
+                    chests: None,
                 },
             })
             .collect();
@@ -1265,6 +1283,7 @@ mod tests {
                 errors: [0, 0],
                 duration_us: 0,
                 ranks: None,
+                chests: None,
             },
         }
     }

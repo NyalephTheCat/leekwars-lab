@@ -1,0 +1,3795 @@
+# Chests in every fight (a wood, iron or diamond chest at the site's mix, sometimes two),
+# battle royales of 10 random builds of the same level from leekwars-sprout's
+# suites/random-solo.toml (as sprout-random-br; public data only). Same seed as
+# sprout-random-br: pair k is its pair k plus chests.
+name = "sprout-chests-br"
+description = "Battle royales of 10 random builds (lab loadout random) of the same level, levels 20-301, a chest in every fight"
+fight_type = "battle_royale"
+players = 10
+context = "battle_royale"
+max_turns = 64
+seed = 20261210
+pairing = "near-level"
+level_gap = 0
+chests = "always"
+
+[[builds]]
+name = "agility-100-0"
+level = 100
+life = 331
+tp = 17
+mp = 4
+strength = 216
+wisdom = 70
+agility = 307
+resistance = 38
+science = 20
+magic = 0
+frequency = 210
+cores = 22
+ram = 12
+weapons = [626, 38, 108]
+chips = [159, 1, 2, 11, 7, 31, 18, 10, 19, 141]
+
+[[builds]]
+name = "agility-120-0"
+level = 120
+life = 1011
+tp = 17
+mp = 4
+strength = 226
+wisdom = 92
+agility = 286
+resistance = 102
+science = 20
+magic = 0
+frequency = 220
+cores = 27
+ram = 13
+weapons = [226, 40, 626]
+chips = [5, 2, 110, 6, 1, 31, 32, 102, 18, 92, 9]
+
+[[builds]]
+name = "agility-140-0"
+level = 140
+life = 869
+tp = 15
+mp = 4
+strength = 219
+wisdom = 102
+agility = 380
+resistance = 64
+science = 0
+magic = 0
+frequency = 100
+cores = 20
+ram = 6
+weapons = [116, 182]
+chips = [5, 18, 20, 67, 100, 25]
+
+[[builds]]
+name = "agility-160-0"
+level = 160
+life = 773
+tp = 19
+mp = 5
+strength = 282
+wisdom = 156
+agility = 374
+resistance = 64
+science = -20
+magic = 60
+frequency = 220
+cores = 23
+ram = 15
+weapons = [38, 626, 116]
+chips = [1, 68, 4, 19, 2, 114, 81, 100, 24, 21, 30, 22, 73, 441]
+
+[[builds]]
+name = "agility-180-0"
+level = 180
+life = 1339
+tp = 16
+mp = 5
+strength = 176
+wisdom = 292
+agility = 467
+resistance = 98
+science = 30
+magic = 0
+frequency = 120
+cores = 26
+ram = 10
+weapons = [226, 184]
+chips = [85, 33, 174, 157, 92, 30, 24, 23, 100, 169]
+
+[[builds]]
+name = "agility-200-0"
+level = 200
+life = 1773
+tp = 20
+mp = 6
+strength = 256
+wisdom = 393
+agility = 535
+resistance = 117
+science = 90
+magic = 40
+frequency = 160
+cores = 7
+ram = 6
+weapons = [60, 108, 38, 153]
+chips = [5, 31, 32, 33, 100]
+
+[[builds]]
+name = "agility-20-0"
+level = 20
+life = 345
+tp = 11
+mp = 3
+strength = 54
+wisdom = 16
+agility = 110
+resistance = 6
+science = 0
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [38, 41]
+chips = [18, 1, 21, 23, 2, 19, 7, 15, 9, 4, 3, 8]
+
+[[builds]]
+name = "agility-220-0"
+level = 220
+life = 1773
+tp = 20
+mp = 6
+strength = 262
+wisdom = 190
+agility = 490
+resistance = 108
+science = 120
+magic = 120
+frequency = 140
+cores = 27
+ram = 11
+weapons = [182, 116, 45, 429]
+chips = [85, 74, 33, 105, 8, 11, 31, 30, 157]
+
+[[builds]]
+name = "agility-240-0"
+level = 240
+life = 1521
+tp = 18
+mp = 5
+strength = 338
+wisdom = 213
+agility = 418
+resistance = 64
+science = 0
+magic = 0
+frequency = 100
+cores = 1
+ram = 6
+weapons = [277, 37, 626, 116]
+chips = [31, 85, 17, 160, 5, 2]
+
+[[builds]]
+name = "agility-260-0"
+level = 260
+life = 2489
+tp = 21
+mp = 5
+strength = 392
+wisdom = 210
+agility = 500
+resistance = 130
+science = 60
+magic = 120
+frequency = 130
+cores = 26
+ram = 12
+weapons = [225, 44, 153]
+chips = [31, 26, 27, 100, 33, 276, 155, 157, 152, 19, 106]
+
+[[builds]]
+name = "agility-280-0"
+level = 280
+life = 3455
+tp = 23
+mp = 8
+strength = 495
+wisdom = 393
+agility = 437
+resistance = 272
+science = 150
+magic = 40
+frequency = 120
+cores = 3
+ram = 8
+weapons = [107, 44, 180, 626]
+chips = [85, 168, 122, 32, 10, 28, 76]
+
+[[builds]]
+name = "agility-301-0"
+level = 301
+life = 2587
+tp = 19
+mp = 10
+strength = 431
+wisdom = 247
+agility = 572
+resistance = 178
+science = 60
+magic = 0
+frequency = 100
+cores = 2
+ram = 6
+weapons = [41, 226, 428]
+chips = [625, 100, 27, 17, 105]
+
+[[builds]]
+name = "agility-40-0"
+level = 40
+life = 429
+tp = 12
+mp = 3
+strength = 64
+wisdom = 72
+agility = 140
+resistance = 18
+science = 0
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [42, 182]
+chips = [15, 2, 19, 1, 5, 18, 7, 96, 21, 20, 6, 23, 3, 9, 155, 4, 14, 8]
+
+[[builds]]
+name = "agility-60-0"
+level = 60
+life = 509
+tp = 12
+mp = 5
+strength = 90
+wisdom = 48
+agility = 192
+resistance = 14
+science = 20
+magic = 0
+frequency = 110
+cores = 7
+ram = 26
+weapons = [42, 39]
+chips = [9, 2, 18, 30, 5, 73, 141, 23, 19, 6, 4, 97, 34, 14, 1, 7, 8, 15, 10, 3, 21, 20, 96, 155]
+
+[[builds]]
+name = "agility-80-0"
+level = 80
+life = 543
+tp = 14
+mp = 4
+strength = 226
+wisdom = 116
+agility = 215
+resistance = 40
+science = 50
+magic = 40
+frequency = 110
+cores = 5
+ram = 6
+weapons = [39, 277]
+chips = [30, 32, 20, 73, 5, 1]
+
+[[builds]]
+name = "balanced-100-0"
+level = 100
+life = 661
+tp = 15
+mp = 4
+strength = 94
+wisdom = 80
+agility = 82
+resistance = 102
+science = 96
+magic = 96
+frequency = 109
+cores = 20
+ram = 7
+weapons = [277]
+chips = [3, 19, 31, 94, 141, 2]
+
+[[builds]]
+name = "balanced-120-0"
+level = 120
+life = 881
+tp = 16
+mp = 5
+strength = 158
+wisdom = 100
+agility = 136
+resistance = 150
+science = 164
+magic = 62
+frequency = 244
+cores = 26
+ram = 16
+weapons = [42]
+chips = [6, 3, 141, 10, 2, 31, 76, 102, 22, 94, 11, 110, 88, 34]
+
+[[builds]]
+name = "balanced-140-0"
+level = 140
+life = 605
+tp = 18
+mp = 5
+strength = 122
+wisdom = 160
+agility = 180
+resistance = 120
+science = 174
+magic = 154
+frequency = 223
+cores = 22
+ram = 9
+weapons = [626, 60, 42]
+chips = [98, 4, 159, 32, 163, 20, 22, 102]
+
+[[builds]]
+name = "balanced-160-0"
+level = 160
+life = 909
+tp = 15
+mp = 5
+strength = 124
+wisdom = 124
+agility = 230
+resistance = 144
+science = 170
+magic = 166
+frequency = 218
+cores = 21
+ram = 8
+weapons = [226, 37]
+chips = [24, 3, 159, 91, 100, 32, 31, 35]
+
+[[builds]]
+name = "balanced-180-0"
+level = 180
+life = 1331
+tp = 17
+mp = 5
+strength = 184
+wisdom = 234
+agility = 280
+resistance = 134
+science = 274
+magic = 100
+frequency = 166
+cores = 10
+ram = 21
+weapons = [46, 39, 109]
+chips = [4, 114, 1, 80, 24, 85, 441, 157, 81, 95, 92, 75, 35, 141, 102, 89, 28, 23, 22, 156, 98]
+
+[[builds]]
+name = "balanced-200-0"
+level = 200
+life = 1585
+tp = 20
+mp = 5
+strength = 198
+wisdom = 248
+agility = 201
+resistance = 280
+science = 166
+magic = 154
+frequency = 200
+cores = 11
+ram = 16
+weapons = [41, 60]
+chips = [27, 156, 59, 121, 100, 97, 93, 102, 85, 114, 95, 10, 98, 36, 35, 13]
+
+[[builds]]
+name = "balanced-20-0"
+level = 20
+life = 369
+tp = 11
+mp = 3
+strength = 32
+wisdom = 30
+agility = 28
+resistance = 22
+science = 28
+magic = 26
+frequency = 104
+cores = 20
+ram = 24
+weapons = [182, 38]
+chips = [15, 23, 1, 4, 2, 19, 18, 7, 9, 21, 3, 8]
+
+[[builds]]
+name = "balanced-220-0"
+level = 220
+life = 1701
+tp = 23
+mp = 5
+strength = 180
+wisdom = 252
+agility = 278
+resistance = 178
+science = 356
+magic = 265
+frequency = 214
+cores = 17
+ram = 16
+weapons = [506, 38, 44]
+chips = [33, 85, 68, 21, 99, 105, 97, 91, 98, 11, 18, 12, 152, 24, 163, 32]
+
+[[builds]]
+name = "balanced-240-0"
+level = 240
+life = 2043
+tp = 20
+mp = 6
+strength = 420
+wisdom = 334
+agility = 275
+resistance = 208
+science = 376
+magic = 264
+frequency = 208
+cores = 16
+ram = 14
+weapons = [226, 115, 180]
+chips = [18, 105, 103, 32, 81, 22, 159, 6, 5, 73, 141, 106, 168, 114]
+
+[[builds]]
+name = "balanced-260-0"
+level = 260
+life = 1989
+tp = 21
+mp = 9
+strength = 220
+wisdom = 325
+agility = 220
+resistance = 218
+science = 382
+magic = 297
+frequency = 185
+cores = 17
+ram = 22
+weapons = [116, 107, 43]
+chips = [162, 160, 26, 154, 7, 91, 163, 17, 85, 36, 68, 101, 158, 30, 89, 96, 11, 104, 31, 142]
+
+[[builds]]
+name = "balanced-280-0"
+level = 280
+life = 2637
+tp = 22
+mp = 7
+strength = 287
+wisdom = 376
+agility = 293
+resistance = 310
+science = 401
+magic = 352
+frequency = 176
+cores = 13
+ram = 15
+weapons = [107, 429, 151]
+chips = [85, 103, 442, 104, 101, 31, 172, 169, 161, 97, 159, 154, 144, 68]
+
+[[builds]]
+name = "balanced-301-0"
+level = 301
+life = 1544
+tp = 18
+mp = 6
+strength = 223
+wisdom = 285
+agility = 274
+resistance = 287
+science = 300
+magic = 248
+frequency = 127
+cores = 3
+ram = 8
+weapons = [117, 428, 151]
+chips = [17, 23, 441, 157, 106, 103, 121, 95]
+
+[[builds]]
+name = "balanced-40-0"
+level = 40
+life = 451
+tp = 12
+mp = 4
+strength = 30
+wisdom = 104
+agility = 38
+resistance = 84
+science = 54
+magic = 36
+frequency = 146
+cores = 1
+ram = 24
+weapons = [108, 45]
+chips = [19, 3, 21, 1, 4, 18, 6, 23, 15, 20, 155, 7, 96, 5, 2, 9, 14, 8]
+
+[[builds]]
+name = "balanced-60-0"
+level = 60
+life = 537
+tp = 13
+mp = 5
+strength = 60
+wisdom = 84
+agility = 64
+resistance = 50
+science = 62
+magic = 74
+frequency = 168
+cores = 8
+ram = 12
+weapons = [42, 39]
+chips = [155, 1, 23, 34, 19, 4, 18, 97, 141, 20]
+
+[[builds]]
+name = "balanced-80-0"
+level = 80
+life = 533
+tp = 13
+mp = 4
+strength = 112
+wisdom = 86
+agility = 80
+resistance = 90
+science = 56
+magic = 66
+frequency = 106
+cores = 2
+ram = 6
+weapons = [39, 38]
+chips = [34, 11, 141, 10, 94, 97]
+
+[[builds]]
+name = "magic-100-0"
+level = 100
+life = 925
+tp = 15
+mp = 4
+strength = 0
+wisdom = 160
+agility = 0
+resistance = 56
+science = 44
+magic = 328
+frequency = 110
+cores = 22
+ram = 13
+weapons = [626]
+chips = [34, 97, 159, 92, 7, 164, 276, 10, 11, 2, 3]
+
+[[builds]]
+name = "magic-120-0"
+level = 120
+life = 1141
+tp = 16
+mp = 5
+strength = 20
+wisdom = 248
+agility = 40
+resistance = 94
+science = 184
+magic = 316
+frequency = 250
+cores = 12
+ram = 12
+weapons = [46]
+chips = [34, 76, 97, 159, 23, 11, 6, 92, 94, 162]
+
+[[builds]]
+name = "magic-140-0"
+level = 140
+life = 961
+tp = 15
+mp = 5
+strength = 0
+wisdom = 130
+agility = 0
+resistance = 76
+science = 38
+magic = 397
+frequency = 100
+cores = 1
+ram = 6
+weapons = [109, 182, 626]
+chips = [89, 163, 24, 28, 102, 73]
+
+[[builds]]
+name = "magic-160-0"
+level = 160
+life = 865
+tp = 18
+mp = 6
+strength = 60
+wisdom = 226
+agility = 0
+resistance = 126
+science = 40
+magic = 422
+frequency = 130
+cores = 6
+ram = 18
+weapons = [182, 115, 39]
+chips = [163, 95, 110, 36, 34, 67, 169, 92, 2, 3, 164, 114, 162, 98, 68, 94]
+
+[[builds]]
+name = "magic-180-0"
+level = 180
+life = 1325
+tp = 18
+mp = 5
+strength = 0
+wisdom = 270
+agility = 0
+resistance = 164
+science = 44
+magic = 432
+frequency = 160
+cores = 7
+ram = 28
+weapons = [182, 506, 115]
+chips = [110, 94, 80, 169, 162, 95, 35, 34, 33, 98, 156, 163, 92, 100, 441, 165, 89, 21, 114, 81, 22, 24, 30, 141, 28, 159]
+
+[[builds]]
+name = "magic-200-0"
+level = 200
+life = 2059
+tp = 19
+mp = 5
+strength = 60
+wisdom = 322
+agility = 30
+resistance = 162
+science = 112
+magic = 489
+frequency = 120
+cores = 26
+ram = 8
+weapons = [109, 40, 626, 39]
+chips = [95, 76, 98, 81, 159, 28, 169, 59]
+
+[[builds]]
+name = "magic-20-0"
+level = 20
+life = 361
+tp = 11
+mp = 3
+strength = 0
+wisdom = 38
+agility = 0
+resistance = 14
+science = 4
+magic = 122
+frequency = 100
+cores = 20
+ram = 24
+weapons = [182, 41]
+chips = [4, 3, 7, 23, 21, 18, 2, 15, 9, 1, 19, 8]
+
+[[builds]]
+name = "magic-220-0"
+level = 220
+life = 1845
+tp = 21
+mp = 6
+strength = 0
+wisdom = 328
+agility = 40
+resistance = 162
+science = 154
+magic = 528
+frequency = 150
+cores = 9
+ram = 27
+weapons = [46, 43, 109, 39]
+chips = [23, 24, 89, 273, 168, 3, 68, 92, 85, 22, 97, 99, 95, 164, 94, 9, 16, 12, 121, 25, 152, 34, 165, 93, 32, 163]
+
+[[builds]]
+name = "magic-240-0"
+level = 240
+life = 1825
+tp = 18
+mp = 7
+strength = 0
+wisdom = 237
+agility = 40
+resistance = 154
+science = 62
+magic = 439
+frequency = 110
+cores = 4
+ram = 9
+weapons = [46, 109, 506]
+chips = [12, 169, 163, 90, 98, 93, 92, 99, 94]
+
+[[builds]]
+name = "magic-260-0"
+level = 260
+life = 1978
+tp = 22
+mp = 4
+strength = 80
+wisdom = 237
+agility = 0
+resistance = 158
+science = 158
+magic = 470
+frequency = 160
+cores = 15
+ram = 27
+weapons = [117, 115, 109, 60]
+chips = [100, 99, 173, 105, 89, 98, 95, 88, 163, 168, 68, 12, 34, 162, 35, 28, 159, 169, 161, 158, 121, 141, 154, 24, 106, 7]
+
+[[builds]]
+name = "magic-280-0"
+level = 280
+life = 2615
+tp = 23
+mp = 7
+strength = 210
+wisdom = 482
+agility = 30
+resistance = 326
+science = 198
+magic = 463
+frequency = 150
+cores = 5
+ram = 16
+weapons = [60, 117, 107]
+chips = [106, 120, 168, 98, 167, 11, 97, 443, 172, 99, 15, 161, 90, 31]
+
+[[builds]]
+name = "magic-301-0"
+level = 301
+life = 2636
+tp = 21
+mp = 6
+strength = 0
+wisdom = 478
+agility = 0
+resistance = 222
+science = 134
+magic = 497
+frequency = 100
+cores = 1
+ram = 10
+weapons = [41, 182, 115, 278]
+chips = [3, 276, 159, 16, 167, 94, 85, 34, 98, 169]
+
+[[builds]]
+name = "magic-40-0"
+level = 40
+life = 441
+tp = 12
+mp = 4
+strength = 0
+wisdom = 82
+agility = 0
+resistance = 24
+science = 10
+magic = 142
+frequency = 100
+cores = 20
+ram = 24
+weapons = [182, 45]
+chips = [18, 14, 20, 21, 23, 155, 4, 5, 9, 7, 2, 96, 1, 8, 19, 3, 6, 15]
+
+[[builds]]
+name = "magic-60-0"
+level = 60
+life = 465
+tp = 12
+mp = 6
+strength = 0
+wisdom = 76
+agility = 20
+resistance = 10
+science = 10
+magic = 210
+frequency = 100
+cores = 24
+ram = 6
+weapons = [45, 39]
+chips = [10, 141, 97, 14, 155]
+
+[[builds]]
+name = "magic-80-0"
+level = 80
+life = 721
+tp = 13
+mp = 4
+strength = 0
+wisdom = 110
+agility = 0
+resistance = 48
+science = 20
+magic = 235
+frequency = 100
+cores = 24
+ram = 10
+weapons = [39, 41]
+chips = [21, 164, 94, 14, 97, 155, 34, 22, 10]
+
+[[builds]]
+name = "science-100-0"
+level = 100
+life = 889
+tp = 15
+mp = 4
+strength = 132
+wisdom = 96
+agility = 62
+resistance = 0
+science = 292
+magic = 0
+frequency = 110
+cores = 22
+ram = 13
+weapons = [277]
+chips = [21, 141, 144, 32, 5, 97, 30, 7, 8, 1, 2]
+
+[[builds]]
+name = "science-120-0"
+level = 120
+life = 445
+tp = 18
+mp = 5
+strength = 186
+wisdom = 166
+agility = 118
+resistance = 0
+science = 413
+magic = 40
+frequency = 250
+cores = 12
+ram = 11
+weapons = [45]
+chips = [30, 102, 162, 19, 7, 4, 73, 141, 88]
+
+[[builds]]
+name = "science-140-0"
+level = 140
+life = 849
+tp = 16
+mp = 4
+strength = 156
+wisdom = 90
+agility = 94
+resistance = 0
+science = 362
+magic = 0
+frequency = 100
+cores = 1
+ram = 6
+weapons = [116, 182]
+chips = [22, 88, 159, 32, 18]
+
+[[builds]]
+name = "science-160-0"
+level = 160
+life = 1009
+tp = 19
+mp = 5
+strength = 170
+wisdom = 204
+agility = 102
+resistance = 0
+science = 374
+magic = 0
+frequency = 120
+cores = 4
+ram = 30
+weapons = [226, 37]
+chips = [81, 4, 22, 2, 141, 88, 95, 24, 174, 30, 23, 91, 1, 169, 20, 100, 102, 89, 32, 73, 7, 36, 98, 9, 276, 31, 441, 162, 6]
+
+[[builds]]
+name = "science-180-0"
+level = 180
+life = 1485
+tp = 18
+mp = 5
+strength = 126
+wisdom = 216
+agility = 64
+resistance = 40
+science = 435
+magic = 0
+frequency = 160
+cores = 7
+ram = 28
+weapons = [226, 184]
+chips = [98, 91, 85, 33, 165, 141, 88, 24, 23, 22, 102, 155, 25, 81, 441, 121, 157, 76, 13, 164, 68, 19, 159, 30, 100, 28]
+
+[[builds]]
+name = "science-200-0"
+level = 200
+life = 2103
+tp = 19
+mp = 5
+strength = 270
+wisdom = 236
+agility = 168
+resistance = 40
+science = 467
+magic = 60
+frequency = 100
+cores = 24
+ram = 8
+weapons = [109, 60, 429, 38]
+chips = [8, 85, 91, 32, 97, 34, 103]
+
+[[builds]]
+name = "science-20-0"
+level = 20
+life = 353
+tp = 11
+mp = 3
+strength = 36
+wisdom = 20
+agility = 10
+resistance = 0
+science = 116
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [182, 41]
+chips = [2, 18, 4, 23, 19, 1, 7, 15, 9, 8, 21, 3]
+
+[[builds]]
+name = "science-220-0"
+level = 220
+life = 1697
+tp = 21
+mp = 6
+strength = 218
+wisdom = 290
+agility = 162
+resistance = 40
+science = 558
+magic = 60
+frequency = 150
+cores = 9
+ram = 27
+weapons = [42, 626, 109, 38]
+chips = [67, 33, 19, 89, 102, 88, 85, 91, 10, 12, 14, 157, 24, 99, 27, 32, 96, 29, 81, 36, 103, 163, 7, 120, 121, 105, 59]
+
+[[builds]]
+name = "science-240-0"
+level = 240
+life = 1645
+tp = 18
+mp = 5
+strength = 272
+wisdom = 236
+agility = 110
+resistance = 0
+science = 445
+magic = 40
+frequency = 100
+cores = 1
+ram = 13
+weapons = [43, 116, 184, 153]
+chips = [36, 88, 81, 75, 92, 85, 91, 102, 29, 12, 97, 104, 1]
+
+[[builds]]
+name = "science-260-0"
+level = 260
+life = 1861
+tp = 22
+mp = 5
+strength = 389
+wisdom = 190
+agility = 150
+resistance = 80
+science = 640
+magic = 40
+frequency = 130
+cores = 5
+ram = 25
+weapons = [60, 180, 116, 440]
+chips = [88, 85, 173, 94, 31, 91, 79, 30, 161, 32, 26, 7, 20, 21, 24, 17, 22, 98, 164, 23, 105, 110, 104, 159]
+
+[[builds]]
+name = "science-280-0"
+level = 280
+life = 2673
+tp = 23
+mp = 7
+strength = 393
+wisdom = 465
+agility = 166
+resistance = 120
+science = 600
+magic = 0
+frequency = 150
+cores = 5
+ram = 15
+weapons = [60, 180, 108, 429]
+chips = [160, 85, 32, 104, 88, 27, 91, 100, 144, 76, 172, 5, 73, 96]
+
+[[builds]]
+name = "science-301-0"
+level = 301
+life = 2302
+tp = 20
+mp = 8
+strength = 264
+wisdom = 321
+agility = 265
+resistance = -40
+science = 463
+magic = 0
+frequency = 100
+cores = 2
+ram = 11
+weapons = [41, 277, 117, 428]
+chips = [77, 31, 21, 85, 160, 80, 17, 102, 103]
+
+[[builds]]
+name = "science-40-0"
+level = 40
+life = 521
+tp = 12
+mp = 4
+strength = 42
+wisdom = 28
+agility = 28
+resistance = 0
+science = 120
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [108, 42]
+chips = [1, 18, 7, 23, 6, 21, 96, 15, 8, 5, 4, 19, 20, 155, 14, 9, 2, 3]
+
+[[builds]]
+name = "science-60-0"
+level = 60
+life = 473
+tp = 12
+mp = 6
+strength = 68
+wisdom = 48
+agility = 46
+resistance = -30
+science = 200
+magic = 0
+frequency = 100
+cores = 24
+ram = 6
+weapons = [42, 39]
+chips = [6, 141, 34, 7, 5]
+
+[[builds]]
+name = "science-80-0"
+level = 80
+life = 629
+tp = 13
+mp = 4
+strength = 136
+wisdom = 58
+agility = 54
+resistance = 0
+science = 223
+magic = 0
+frequency = 100
+cores = 24
+ram = 10
+weapons = [39, 277]
+chips = [18, 15, 32, 10, 97, 141, 23, 22, 6]
+
+[[builds]]
+name = "strength-100-0"
+level = 100
+life = 809
+tp = 15
+mp = 5
+strength = 290
+wisdom = 58
+agility = 60
+resistance = 34
+science = 20
+magic = 0
+frequency = 116
+cores = 3
+ram = 26
+weapons = [277]
+chips = [31, 32, 11, 67, 96, 23, 3, 92, 20, 5, 6, 1, 2, 4, 10, 276, 94, 22, 30, 19, 159, 144, 21, 141, 7]
+
+[[builds]]
+name = "strength-120-0"
+level = 120
+life = 1129
+tp = 16
+mp = 6
+strength = 295
+wisdom = 200
+agility = 66
+resistance = 80
+science = 70
+magic = 40
+frequency = 124
+cores = 23
+ram = 10
+weapons = [626]
+chips = [5, 162, 21, 22, 67, 144, 11, 6]
+
+[[builds]]
+name = "strength-140-0"
+level = 140
+life = 981
+tp = 15
+mp = 5
+strength = 388
+wisdom = 82
+agility = 60
+resistance = 92
+science = 0
+magic = 0
+frequency = 109
+cores = 1
+ram = 6
+weapons = [226, 626, 41]
+chips = [2, 110, 24, 159, 10]
+
+[[builds]]
+name = "strength-160-0"
+level = 160
+life = 1309
+tp = 17
+mp = 5
+strength = 417
+wisdom = 120
+agility = 58
+resistance = 160
+science = -20
+magic = 100
+frequency = 131
+cores = 23
+ram = 16
+weapons = [226, 37]
+chips = [18, 2, 114, 36, 89, 20, 19, 24, 163, 67, 1, 3, 21, 110, 23, 88]
+
+[[builds]]
+name = "strength-180-0"
+level = 180
+life = 1277
+tp = 19
+mp = 6
+strength = 420
+wisdom = 220
+agility = 58
+resistance = 152
+science = 20
+magic = 0
+frequency = 125
+cores = 7
+ram = 27
+weapons = [116, 37, 45]
+chips = [81, 24, 6, 31, 67, 174, 121, 5, 85, 11, 35, 32, 89, 68, 2, 80, 1, 25, 157, 33, 3, 91, 30, 36, 156]
+
+[[builds]]
+name = "strength-200-0"
+level = 200
+life = 1857
+tp = 19
+mp = 5
+strength = 431
+wisdom = 320
+agility = 172
+resistance = 186
+science = 30
+magic = 0
+frequency = 229
+cores = 26
+ram = 6
+weapons = [60, 108, 38, 153]
+chips = [85, 33, 120, 16, 155]
+
+[[builds]]
+name = "strength-20-0"
+level = 20
+life = 373
+tp = 11
+mp = 3
+strength = 124
+wisdom = 22
+agility = 6
+resistance = 18
+science = 0
+magic = 0
+frequency = 101
+cores = 20
+ram = 24
+weapons = [182]
+chips = [18, 4, 2, 7, 1, 21, 23, 15, 8, 3, 19, 9]
+
+[[builds]]
+name = "strength-220-0"
+level = 220
+life = 1785
+tp = 21
+mp = 6
+strength = 516
+wisdom = 238
+agility = 146
+resistance = 144
+science = 60
+magic = 60
+frequency = 152
+cores = 3
+ram = 29
+weapons = [42, 45, 60, 38]
+chips = [80, 36, 100, 9, 11, 33, 168, 157, 1, 29, 68, 34, 14, 85, 91, 81, 59, 441, 5, 10, 7, 110, 19, 89, 24, 31, 141]
+
+[[builds]]
+name = "strength-240-0"
+level = 240
+life = 1841
+tp = 18
+mp = 5
+strength = 435
+wisdom = 236
+agility = 122
+resistance = 215
+science = 30
+magic = 0
+frequency = 113
+cores = 1
+ram = 7
+weapons = [43, 116, 184, 153]
+chips = [36, 85, 59, 33, 90, 74, 441]
+
+[[builds]]
+name = "strength-260-0"
+level = 260
+life = 1933
+tp = 22
+mp = 3
+strength = 641
+wisdom = 160
+agility = 88
+resistance = 178
+science = 100
+magic = 90
+frequency = 176
+cores = 34
+ram = 13
+weapons = [506, 609, 60]
+chips = [85, 80, 90, 81, 75, 169, 89, 32, 74, 59, 168]
+
+[[builds]]
+name = "strength-280-0"
+level = 280
+life = 3269
+tp = 22
+mp = 6
+strength = 645
+wisdom = 343
+agility = 144
+resistance = 376
+science = 70
+magic = 100
+frequency = 141
+cores = 7
+ram = 11
+weapons = [506, 108, 440, 45]
+chips = [158, 85, 161, 3, 74, 95, 173, 78, 5, 157]
+
+[[builds]]
+name = "strength-301-0"
+level = 301
+life = 2207
+tp = 20
+mp = 7
+strength = 491
+wisdom = 256
+agility = 238
+resistance = 268
+science = 0
+magic = 0
+frequency = 121
+cores = 1
+ram = 8
+weapons = [39, 225, 428]
+chips = [157, 68, 33, 20, 85, 161, 443, 12]
+
+[[builds]]
+name = "strength-40-0"
+level = 40
+life = 503
+tp = 12
+mp = 4
+strength = 144
+wisdom = 52
+agility = 16
+resistance = 76
+science = 0
+magic = 0
+frequency = 102
+cores = 20
+ram = 20
+weapons = [42, 45]
+chips = [155, 20, 6, 5, 18, 7, 1, 9, 96, 2, 19, 21, 15, 14, 23, 3, 4, 8]
+
+[[builds]]
+name = "strength-60-0"
+level = 60
+life = 481
+tp = 12
+mp = 5
+strength = 214
+wisdom = 71
+agility = 14
+resistance = 71
+science = 0
+magic = 0
+frequency = 122
+cores = 1
+ram = 20
+weapons = [42, 39]
+chips = [141, 30, 5, 6, 155, 7, 73, 1, 18, 20, 10, 2, 34, 14, 23, 8, 96, 19, 97, 21]
+
+[[builds]]
+name = "strength-80-0"
+level = 80
+life = 749
+tp = 13
+mp = 4
+strength = 232
+wisdom = 68
+agility = 34
+resistance = 60
+science = 0
+magic = 0
+frequency = 104
+cores = 5
+ram = 20
+weapons = [39, 277]
+chips = [10, 7, 30, 6, 96, 18, 32, 21, 5, 144, 67, 22, 23, 1, 141, 19, 3, 2, 8]
+
+[[builds]]
+name = "tank-100-0"
+level = 100
+life = 1251
+tp = 14
+mp = 4
+strength = 140
+wisdom = 161
+agility = 40
+resistance = 291
+science = 0
+magic = 0
+frequency = 220
+cores = 20
+ram = 10
+weapons = [38, 226, 39]
+chips = [67, 20, 155, 159, 23, 4, 94, 22, 10]
+
+[[builds]]
+name = "tank-120-0"
+level = 120
+life = 1493
+tp = 16
+mp = 4
+strength = 156
+wisdom = 249
+agility = 0
+resistance = 411
+science = 40
+magic = 0
+frequency = 150
+cores = 10
+ram = 12
+weapons = [60, 277, 41]
+chips = [141, 10, 3, 24, 67, 110, 21, 92, 11, 22]
+
+[[builds]]
+name = "tank-140-0"
+level = 140
+life = 1673
+tp = 15
+mp = 4
+strength = 134
+wisdom = 164
+agility = 0
+resistance = 289
+science = 20
+magic = 0
+frequency = 120
+cores = 23
+ram = 9
+weapons = [60, 226, 182]
+chips = [67, 24, 100, 8, 22, 110, 159]
+
+[[builds]]
+name = "tank-160-0"
+level = 160
+life = 1497
+tp = 14
+mp = 6
+strength = 202
+wisdom = 202
+agility = 0
+resistance = 286
+science = 0
+magic = 0
+frequency = 100
+cores = 1
+ram = 6
+weapons = [60, 43, 226]
+chips = [169, 163, 81, 97, 22]
+
+[[builds]]
+name = "tank-180-0"
+level = 180
+life = 2233
+tp = 17
+mp = 4
+strength = 261
+wisdom = 348
+agility = 150
+resistance = 314
+science = 50
+magic = 40
+frequency = 240
+cores = 10
+ram = 10
+weapons = [116, 37, 46]
+chips = [114, 22, 120, 94, 24, 68, 80, 121]
+
+[[builds]]
+name = "tank-200-0"
+level = 200
+life = 2541
+tp = 17
+mp = 5
+strength = 263
+wisdom = 384
+agility = 100
+resistance = 335
+science = 170
+magic = 60
+frequency = 140
+cores = 10
+ram = 11
+weapons = [60, 626, 429, 38]
+chips = [25, 97, 80, 89, 19, 24, 114, 29, 81, 110]
+
+[[builds]]
+name = "tank-20-0"
+level = 20
+life = 469
+tp = 10
+mp = 4
+strength = 20
+wisdom = 44
+agility = 0
+resistance = 80
+science = 0
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [38, 182]
+chips = [2, 21, 23, 3, 4, 18, 9, 15, 1, 19, 8, 7]
+
+[[builds]]
+name = "tank-220-0"
+level = 220
+life = 2789
+tp = 18
+mp = 6
+strength = 336
+wisdom = 339
+agility = 40
+resistance = 401
+science = 20
+magic = 60
+frequency = 150
+cores = 26
+ram = 10
+weapons = [44, 153, 60, 42]
+chips = [21, 20, 159, 90, 96, 99, 24, 110, 3]
+
+[[builds]]
+name = "tank-240-0"
+level = 240
+life = 2113
+tp = 17
+mp = 5
+strength = 250
+wisdom = 342
+agility = 0
+resistance = 443
+science = 30
+magic = 0
+frequency = 100
+cores = 1
+ram = 8
+weapons = [277, 37, 626, 116]
+chips = [114, 2, 154, 160, 104, 22, 29]
+
+[[builds]]
+name = "tank-260-0"
+level = 260
+life = 2976
+tp = 21
+mp = 5
+strength = 280
+wisdom = 312
+agility = 80
+resistance = 500
+science = 20
+magic = 60
+frequency = 220
+cores = 25
+ram = 9
+weapons = [225, 60, 180]
+chips = [32, 89, 110, 12, 154, 35, 168, 174, 76]
+
+[[builds]]
+name = "tank-280-0"
+level = 280
+life = 3602
+tp = 19
+mp = 7
+strength = 283
+wisdom = 537
+agility = 140
+resistance = 480
+science = 120
+magic = 160
+frequency = 130
+cores = 13
+ram = 9
+weapons = [175, 60, 44, 626]
+chips = [29, 93, 81, 27, 104, 11, 158, 161, 173]
+
+[[builds]]
+name = "tank-301-0"
+level = 301
+life = 2743
+tp = 19
+mp = 7
+strength = 397
+wisdom = 429
+agility = 60
+resistance = 512
+science = 80
+magic = 0
+frequency = 130
+cores = 5
+ram = 18
+weapons = [42, 184, 118, 278]
+chips = [96, 59, 114, 24, 23, 81, 155, 67, 121, 90, 68, 78, 5, 10, 13, 162, 142, 102]
+
+[[builds]]
+name = "tank-40-0"
+level = 40
+life = 503
+tp = 12
+mp = 3
+strength = 40
+wisdom = 144
+agility = 0
+resistance = 138
+science = 0
+magic = 0
+frequency = 100
+cores = 20
+ram = 20
+weapons = [41, 42]
+chips = [23, 21, 2, 20, 4, 5, 96, 6, 14, 9, 7, 3, 8, 18, 15, 1, 155, 19]
+
+[[builds]]
+name = "tank-60-0"
+level = 60
+life = 729
+tp = 12
+mp = 4
+strength = 64
+wisdom = 92
+agility = 0
+resistance = 158
+science = 20
+magic = 0
+frequency = 150
+cores = 7
+ram = 26
+weapons = [42, 41]
+chips = [21, 96, 20, 4, 18, 34, 1, 23, 73, 141, 10, 2, 3, 8, 5, 97, 9, 30, 19, 15, 7, 14, 6, 155]
+
+[[builds]]
+name = "tank-80-0"
+level = 80
+life = 797
+tp = 13
+mp = 4
+strength = 92
+wisdom = 207
+agility = 0
+resistance = 308
+science = 50
+magic = 40
+frequency = 130
+cores = 5
+ram = 6
+weapons = [39, 277]
+chips = [164, 20, 23, 22, 10]
+
+[[builds]]
+name = "wisdom-100-0"
+level = 100
+life = 549
+tp = 16
+mp = 4
+strength = 0
+wisdom = 322
+agility = 40
+resistance = 80
+science = 80
+magic = 0
+frequency = 210
+cores = 22
+ram = 15
+weapons = [277, 41, 60]
+chips = [159, 144, 3, 4, 11, 10, 30, 20, 19, 22, 31, 67, 164]
+
+[[builds]]
+name = "wisdom-120-0"
+level = 120
+life = 1271
+tp = 15
+mp = 6
+strength = 0
+wisdom = 393
+agility = 40
+resistance = 168
+science = 224
+magic = 40
+frequency = 250
+cores = 12
+ram = 11
+weapons = [626, 46, 182]
+chips = [24, 159, 32, 10, 110, 141, 89, 67, 88, 4]
+
+[[builds]]
+name = "wisdom-140-0"
+level = 140
+life = 1093
+tp = 15
+mp = 4
+strength = 0
+wisdom = 402
+agility = 0
+resistance = 110
+science = 94
+magic = 0
+frequency = 100
+cores = 20
+ram = 7
+weapons = [60, 226, 182]
+chips = [22, 141, 67, 24, 31, 120]
+
+[[builds]]
+name = "wisdom-160-0"
+level = 160
+life = 1581
+tp = 17
+mp = 6
+strength = 0
+wisdom = 434
+agility = 20
+resistance = 129
+science = 196
+magic = 0
+frequency = 140
+cores = 4
+ram = 20
+weapons = [226, 108, 38]
+chips = [22, 24, 159, 100, 174, 88, 110, 35, 34, 25, 89, 67, 155, 10, 3, 120, 102, 11]
+
+[[builds]]
+name = "wisdom-180-0"
+level = 180
+life = 1467
+tp = 17
+mp = 6
+strength = 20
+wisdom = 555
+agility = 50
+resistance = 280
+science = 180
+magic = 0
+frequency = 120
+cores = 26
+ram = 6
+weapons = [226, 109]
+chips = [121, 174, 67, 95, 141]
+
+[[builds]]
+name = "wisdom-200-0"
+level = 200
+life = 1949
+tp = 20
+mp = 5
+strength = 0
+wisdom = 689
+agility = 90
+resistance = 271
+science = 236
+magic = 80
+frequency = 160
+cores = 7
+ram = 8
+weapons = [60, 108, 38, 506]
+chips = [89, 59, 102, 68, 121, 21, 110, 24]
+
+[[builds]]
+name = "wisdom-20-0"
+level = 20
+life = 381
+tp = 11
+mp = 3
+strength = 0
+wisdom = 120
+agility = 0
+resistance = 32
+science = 16
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [41, 182]
+chips = [8, 23, 3, 2, 15, 4, 18, 19, 21, 9, 7, 1]
+
+[[builds]]
+name = "wisdom-220-0"
+level = 220
+life = 2129
+tp = 19
+mp = 6
+strength = 0
+wisdom = 570
+agility = 40
+resistance = 186
+science = 208
+magic = 120
+frequency = 120
+cores = 25
+ram = 12
+weapons = [153, 108, 46, 429]
+chips = [11, 22, 20, 168, 29, 100, 59, 80, 99, 67, 90, 89]
+
+[[builds]]
+name = "wisdom-240-0"
+level = 240
+life = 1997
+tp = 17
+mp = 5
+strength = 0
+wisdom = 450
+agility = 0
+resistance = 214
+science = 216
+magic = 0
+frequency = 100
+cores = 1
+ram = 7
+weapons = [226, 37, 626]
+chips = [2, 159, 162, 110, 21, 32, 121]
+
+[[builds]]
+name = "wisdom-260-0"
+level = 260
+life = 2563
+tp = 21
+mp = 4
+strength = 80
+wisdom = 616
+agility = 40
+resistance = 248
+science = 216
+magic = 100
+frequency = 130
+cores = 7
+ram = 25
+weapons = [187, 60, 153]
+chips = [161, 24, 158, 8, 89, 168, 12, 74, 59, 68, 99, 159, 28, 80, 91, 10, 106, 31, 154, 110, 73, 141, 17, 104]
+
+[[builds]]
+name = "wisdom-280-0"
+level = 280
+life = 3509
+tp = 22
+mp = 7
+strength = 40
+wisdom = 707
+agility = 0
+resistance = 399
+science = 318
+magic = 40
+frequency = 120
+cores = 3
+ram = 9
+weapons = [107, 60, 175, 108]
+chips = [121, 161, 12, 36, 59, 158, 276, 160, 104]
+
+[[builds]]
+name = "wisdom-301-0"
+level = 301
+life = 2518
+tp = 19
+mp = 10
+strength = 90
+wisdom = 471
+agility = 120
+resistance = 333
+science = 309
+magic = 0
+frequency = 100
+cores = 2
+ram = 9
+weapons = [43, 187, 428]
+chips = [24, 90, 168, 89, 20, 110, 144, 121]
+
+[[builds]]
+name = "wisdom-40-0"
+level = 40
+life = 389
+tp = 12
+mp = 3
+strength = 0
+wisdom = 198
+agility = 0
+resistance = 80
+science = 36
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [42, 108]
+chips = [4, 23, 20, 3, 1, 21, 9, 15, 5, 18, 19, 155, 8, 14, 7, 6, 96, 2]
+
+[[builds]]
+name = "wisdom-60-0"
+level = 60
+life = 553
+tp = 12
+mp = 5
+strength = 0
+wisdom = 234
+agility = 0
+resistance = 83
+science = 66
+magic = 0
+frequency = 130
+cores = 7
+ram = 12
+weapons = [42, 41]
+chips = [20, 23, 10, 3, 21, 141, 4, 5, 30, 155, 15, 73]
+
+[[builds]]
+name = "wisdom-80-0"
+level = 80
+life = 735
+tp = 14
+mp = 4
+strength = 40
+wisdom = 291
+agility = 0
+resistance = 96
+science = 108
+magic = 40
+frequency = 110
+cores = 5
+ram = 6
+weapons = [39, 277]
+chips = [67, 7, 3, 20, 4, 144]
+
+[[builds]]
+name = "agility-100-0"
+level = 100
+life = 821
+tp = 16
+mp = 5
+strength = 172
+wisdom = 100
+agility = 337
+resistance = 22
+science = 20
+magic = 0
+frequency = 220
+cores = 3
+ram = 9
+weapons = [40, 46, 226]
+chips = [411, 31, 413, 5, 23, 18, 414, 6, 412]
+
+[[builds]]
+name = "balanced-100-0"
+level = 100
+life = 721
+tp = 14
+mp = 4
+strength = 102
+wisdom = 68
+agility = 98
+resistance = 118
+science = 98
+magic = 96
+frequency = 109
+cores = 21
+ram = 7
+weapons = [40, 46, 226]
+chips = [276, 446, 32, 414, 2, 11]
+
+[[builds]]
+name = "magic-100-0"
+level = 100
+life = 389
+tp = 18
+mp = 4
+strength = 0
+wisdom = 78
+agility = 40
+resistance = 72
+science = 46
+magic = 299
+frequency = 220
+cores = 22
+ram = 8
+weapons = [40, 46, 108]
+chips = [21, 97, 20, 23, 94, 34, 11, 5]
+
+[[builds]]
+name = "science-100-0"
+level = 100
+life = 249
+tp = 18
+mp = 4
+strength = 124
+wisdom = 74
+agility = 110
+resistance = 10
+science = 303
+magic = 0
+frequency = 220
+cores = 22
+ram = 8
+weapons = [40, 46, 226]
+chips = [97, 11, 19, 141, 30, 7, 4, 10]
+
+[[builds]]
+name = "strength-100-0"
+level = 100
+life = 365
+tp = 18
+mp = 4
+strength = 295
+wisdom = 71
+agility = 40
+resistance = 105
+science = 0
+magic = 0
+frequency = 135
+cores = 20
+ram = 6
+weapons = [40, 46, 226]
+chips = [444, 414, 34, 7, 32]
+
+[[builds]]
+name = "tank-100-0"
+level = 100
+life = 1279
+tp = 15
+mp = 5
+strength = 136
+wisdom = 186
+agility = 20
+resistance = 221
+science = 70
+magic = 40
+frequency = 120
+cores = 3
+ram = 9
+weapons = [60, 46, 226]
+chips = [11, 20, 73, 22, 10, 4, 447]
+
+[[builds]]
+name = "wisdom-100-0"
+level = 100
+life = 1057
+tp = 15
+mp = 4
+strength = 0
+wisdom = 357
+agility = 40
+resistance = 80
+science = 96
+magic = 40
+frequency = 220
+cores = 3
+ram = 14
+weapons = [60, 46, 226]
+chips = [97, 11, 10, 159, 4, 30, 3, 6, 23, 92, 412, 22, 141, 419]
+
+[[builds]]
+name = "agility-120-0"
+level = 120
+life = 1047
+tp = 16
+mp = 4
+strength = 206
+wisdom = 70
+agility = 367
+resistance = 110
+science = 20
+magic = 0
+frequency = 220
+cores = 22
+ram = 8
+weapons = [109, 277, 38]
+chips = [19, 413, 414, 141, 102, 411, 32]
+
+[[builds]]
+name = "balanced-120-0"
+level = 120
+life = 557
+tp = 17
+mp = 6
+strength = 122
+wisdom = 206
+agility = 124
+resistance = 66
+science = 118
+magic = 86
+frequency = 134
+cores = 5
+ram = 29
+weapons = [226, 182, 626]
+chips = [22, 425, 94, 413, 141, 102, 89, 4, 445, 23, 30, 444, 67, 414, 446, 88, 34, 110, 411, 31, 448, 11, 18, 418, 447, 24, 162, 97]
+
+[[builds]]
+name = "magic-120-0"
+level = 120
+life = 1029
+tp = 17
+mp = 4
+strength = 20
+wisdom = 158
+agility = 40
+resistance = 100
+science = 60
+magic = 358
+frequency = 240
+cores = 6
+ram = 25
+weapons = [40]
+chips = [162, 417, 21, 2, 445, 164, 76, 92, 425, 23, 97, 32, 34, 411, 24, 94, 159, 10, 14, 110, 276, 89, 67, 31]
+
+[[builds]]
+name = "science-120-0"
+level = 120
+life = 1061
+tp = 17
+mp = 4
+strength = 158
+wisdom = 72
+agility = 92
+resistance = 40
+science = 378
+magic = 0
+frequency = 240
+cores = 6
+ram = 25
+weapons = [46]
+chips = [413, 15, 1, 4, 144, 31, 88, 162, 20, 102, 24, 30, 448, 23, 414, 159, 6, 11, 141, 411, 92, 32, 412]
+
+[[builds]]
+name = "strength-120-0"
+level = 120
+life = 981
+tp = 15
+mp = 5
+strength = 360
+wisdom = 155
+agility = 58
+resistance = 67
+science = 20
+magic = 0
+frequency = 134
+cores = 3
+ram = 27
+weapons = [46]
+chips = [1, 2, 413, 30, 32, 411, 18, 89, 23, 24, 414, 22, 76, 276, 6, 10, 144, 31, 110, 67, 444, 417, 3, 418, 7, 19]
+
+[[builds]]
+name = "tank-120-0"
+level = 120
+life = 1675
+tp = 15
+mp = 4
+strength = 112
+wisdom = 318
+agility = 0
+resistance = 333
+science = 20
+magic = 0
+frequency = 160
+cores = 3
+ram = 10
+weapons = [408, 39, 40]
+chips = [96, 159, 11, 2, 3, 110, 24, 67, 141]
+
+[[builds]]
+name = "wisdom-120-0"
+level = 120
+life = 1219
+tp = 16
+mp = 4
+strength = 20
+wisdom = 376
+agility = 40
+resistance = 224
+science = 88
+magic = 0
+frequency = 220
+cores = 22
+ram = 8
+weapons = [60, 277, 39]
+chips = [110, 20, 19, 102, 159, 89, 73]
+
+[[builds]]
+name = "agility-140-0"
+level = 140
+life = 1053
+tp = 15
+mp = 5
+strength = 204
+wisdom = 123
+agility = 393
+resistance = 55
+science = 20
+magic = 0
+frequency = 140
+cores = 23
+ram = 23
+weapons = [38, 45]
+chips = [1, 98, 2, 414, 31, 448, 30, 23, 164, 445, 411, 444, 32, 35, 89, 163, 18, 88, 76, 417, 34, 100]
+
+[[builds]]
+name = "balanced-140-0"
+level = 140
+life = 1009
+tp = 15
+mp = 5
+strength = 176
+wisdom = 194
+agility = 170
+resistance = 82
+science = 158
+magic = 286
+frequency = 239
+cores = 5
+ram = 10
+weapons = [109, 182, 46]
+chips = [24, 411, 445, 447, 32, 35, 88, 97, 417, 21]
+
+[[builds]]
+name = "magic-140-0"
+level = 140
+life = 1061
+tp = 14
+mp = 6
+strength = 20
+wisdom = 306
+agility = 0
+resistance = 112
+science = 90
+magic = 495
+frequency = 120
+cores = 4
+ram = 23
+weapons = [46, 40]
+chips = [92, 97, 110, 445, 28, 98, 425, 102, 448, 162, 94, 413, 30, 22, 411, 5, 163, 446, 15, 417, 141, 89]
+
+[[builds]]
+name = "science-140-0"
+level = 140
+life = 1001
+tp = 15
+mp = 5
+strength = 160
+wisdom = 148
+agility = 96
+resistance = 0
+science = 551
+magic = 40
+frequency = 250
+cores = 8
+ram = 25
+weapons = [46, 109]
+chips = [141, 102, 88, 24, 19, 30, 4, 6, 413, 18, 144, 412, 120, 5, 35, 20, 77, 96, 31, 445, 11, 411, 444, 22]
+
+[[builds]]
+name = "strength-140-0"
+level = 140
+life = 1247
+tp = 15
+mp = 5
+strength = 495
+wisdom = 112
+agility = 102
+resistance = 134
+science = 60
+magic = 0
+frequency = 241
+cores = 25
+ram = 11
+weapons = [46, 109]
+chips = [448, 19, 89, 67, 446, 32, 155, 92, 444, 22]
+
+[[builds]]
+name = "tank-140-0"
+level = 140
+life = 1697
+tp = 13
+mp = 5
+strength = 190
+wisdom = 207
+agility = 0
+resistance = 263
+science = -60
+magic = 60
+frequency = 100
+cores = 24
+ram = 20
+weapons = [408, 40, 39]
+chips = [412, 24, 1, 22, 20, 141, 414, 159, 447, 30, 35, 89, 411, 11, 67, 34, 73, 28, 96]
+
+[[builds]]
+name = "wisdom-140-0"
+level = 140
+life = 1109
+tp = 15
+mp = 5
+strength = 0
+wisdom = 439
+agility = 0
+resistance = 167
+science = 116
+magic = 0
+frequency = 140
+cores = 23
+ram = 23
+weapons = [41, 42]
+chips = [88, 3, 110, 162, 411, 447, 67, 4, 159, 24, 1, 22, 20, 102, 163, 446, 414, 31, 35, 89, 141]
+
+[[builds]]
+name = "agility-160-0"
+level = 160
+life = 1421
+tp = 16
+mp = 6
+strength = 235
+wisdom = 158
+agility = 366
+resistance = 18
+science = 40
+magic = 0
+frequency = 110
+cores = 3
+ram = 32
+weapons = [626, 46, 39]
+chips = [144, 411, 7, 76, 159, 19, 141, 8, 36, 25, 31, 30, 445, 100, 89, 32, 419, 417, 95, 102, 2, 413, 444, 22, 412, 174, 92, 11, 414, 441, 18]
+
+[[builds]]
+name = "balanced-160-0"
+level = 160
+life = 1205
+tp = 17
+mp = 5
+strength = 146
+wisdom = 232
+agility = 140
+resistance = 122
+science = 272
+magic = 214
+frequency = 155
+cores = 26
+ram = 14
+weapons = [39, 45, 626]
+chips = [162, 100, 418, 444, 22, 163, 159, 24, 5, 18, 89, 81]
+
+[[builds]]
+name = "magic-160-0"
+level = 160
+life = 1337
+tp = 17
+mp = 5
+strength = 60
+wisdom = 170
+agility = 40
+resistance = 88
+science = 32
+magic = 430
+frequency = 230
+cores = 6
+ram = 32
+weapons = [41, 115, 626]
+chips = [22, 94, 163, 34, 162, 21, 81, 35, 68, 67, 95, 144, 98, 89, 20, 36, 110, 169, 4, 174, 5, 28, 411, 77, 97, 16, 419, 24, 23, 92]
+
+[[builds]]
+name = "science-160-0"
+level = 160
+life = 1591
+tp = 17
+mp = 5
+strength = 254
+wisdom = 186
+agility = 112
+resistance = 0
+science = 408
+magic = 0
+frequency = 120
+cores = 4
+ram = 31
+weapons = [41, 116, 45]
+chips = [81, 159, 22, 144, 11, 36, 24, 31, 30, 91, 141, 102, 76, 10, 23, 413, 414, 2, 28, 4, 20, 88, 32, 98, 411, 163, 18, 16, 155, 162, 441]
+
+[[builds]]
+name = "strength-160-0"
+level = 160
+life = 1699
+tp = 19
+mp = 6
+strength = 483
+wisdom = 158
+agility = 180
+resistance = 80
+science = 10
+magic = 60
+frequency = 250
+cores = 4
+ram = 16
+weapons = [43, 38, 45]
+chips = [35, 276, 18, 169, 6, 32, 20, 24, 23, 68, 159, 94, 36, 7, 25, 98]
+
+[[builds]]
+name = "tank-160-0"
+level = 160
+life = 2031
+tp = 15
+mp = 5
+strength = 184
+wisdom = 291
+agility = 0
+resistance = 316
+science = 40
+magic = 0
+frequency = 110
+cores = 22
+ram = 15
+weapons = [626, 60]
+chips = [20, 81, 68, 89, 11, 114, 100, 120, 10, 34, 110, 22, 98, 444, 25]
+
+[[builds]]
+name = "wisdom-160-0"
+level = 160
+life = 1669
+tp = 16
+mp = 6
+strength = 0
+wisdom = 420
+agility = 20
+resistance = 110
+science = 154
+magic = 0
+frequency = 110
+cores = 3
+ram = 32
+weapons = [626, 60, 41]
+chips = [81, 89, 10, 110, 96, 141, 446, 35, 445, 18, 102, 11, 36, 22, 24, 276, 68, 100, 91, 67, 8, 20, 447, 95, 3, 21, 4, 155, 412, 28, 88]
+
+[[builds]]
+name = "agility-180-0"
+level = 180
+life = 1269
+tp = 20
+mp = 6
+strength = 294
+wisdom = 138
+agility = 343
+resistance = 92
+science = -40
+magic = 100
+frequency = 100
+cores = 1
+ram = 12
+weapons = [116, 38, 115]
+chips = [85, 91, 102, 445, 6, 18, 13, 19, 1, 100, 28, 417]
+
+[[builds]]
+name = "balanced-180-0"
+level = 180
+life = 1021
+tp = 17
+mp = 5
+strength = 148
+wisdom = 198
+agility = 100
+resistance = 142
+science = 144
+magic = 182
+frequency = 122
+cores = 2
+ram = 7
+weapons = [116, 39, 115]
+chips = [11, 75, 68, 85, 88, 16]
+
+[[builds]]
+name = "magic-180-0"
+level = 180
+life = 1781
+tp = 19
+mp = 6
+strength = 0
+wisdom = 321
+agility = 0
+resistance = 102
+science = 78
+magic = 373
+frequency = 120
+cores = 4
+ram = 16
+weapons = [115, 39, 626]
+chips = [31, 24, 34, 3, 110, 36, 121, 163, 80, 162, 22, 67, 446, 4, 95]
+
+[[builds]]
+name = "science-180-0"
+level = 180
+life = 1949
+tp = 19
+mp = 6
+strength = 196
+wisdom = 166
+agility = 94
+resistance = 40
+science = 389
+magic = 0
+frequency = 120
+cores = 4
+ram = 15
+weapons = [116, 38, 115]
+chips = [91, 413, 33, 5, 85, 165, 2, 88, 32, 24, 16, 98, 4]
+
+[[builds]]
+name = "strength-180-0"
+level = 180
+life = 1309
+tp = 17
+mp = 6
+strength = 421
+wisdom = 181
+agility = 52
+resistance = 97
+science = -40
+magic = 60
+frequency = 141
+cores = 3
+ram = 8
+weapons = [116, 38, 109]
+chips = [157, 33, 85, 14, 67, 75]
+
+[[builds]]
+name = "tank-180-0"
+level = 180
+life = 2279
+tp = 17
+mp = 6
+strength = 144
+wisdom = 363
+agility = 0
+resistance = 352
+science = 20
+magic = 0
+frequency = 100
+cores = 20
+ram = 12
+weapons = [60, 115, 39]
+chips = [13, 164, 102, 14, 81, 80, 100, 419, 10, 21]
+
+[[builds]]
+name = "wisdom-180-0"
+level = 180
+life = 1719
+tp = 19
+mp = 6
+strength = 60
+wisdom = 429
+agility = 30
+resistance = 245
+science = 136
+magic = 0
+frequency = 120
+cores = 23
+ram = 15
+weapons = [108, 41, 626]
+chips = [16, 22, 3, 89, 447, 100, 121, 35, 141, 11, 24, 23, 4, 88, 81]
+
+[[builds]]
+name = "agility-200-0"
+level = 200
+life = 2333
+tp = 17
+mp = 6
+strength = 310
+wisdom = 286
+agility = 604
+resistance = 230
+science = 70
+magic = 0
+frequency = 110
+cores = 3
+ram = 8
+weapons = [109, 108, 45, 226]
+chips = [27, 445, 85, 35, 100, 102]
+
+[[builds]]
+name = "balanced-200-0"
+level = 200
+life = 1557
+tp = 17
+mp = 6
+strength = 138
+wisdom = 447
+agility = 158
+resistance = 239
+science = 198
+magic = 244
+frequency = 140
+cores = 21
+ram = 9
+weapons = [109, 60, 45, 184]
+chips = [85, 414, 103, 446, 22, 1, 68, 141]
+
+[[builds]]
+name = "magic-200-0"
+level = 200
+life = 1807
+tp = 16
+mp = 5
+strength = 60
+wisdom = 418
+agility = 70
+resistance = 117
+science = 158
+magic = 546
+frequency = 240
+cores = 3
+ram = 11
+weapons = [109, 60, 42, 182]
+chips = [102, 30, 445, 93, 74, 97, 98, 425, 81]
+
+[[builds]]
+name = "science-200-0"
+level = 200
+life = 2033
+tp = 17
+mp = 5
+strength = 162
+wisdom = 226
+agility = 144
+resistance = 0
+science = 620
+magic = 60
+frequency = 140
+cores = 6
+ram = 25
+weapons = [184, 182, 409, 43]
+chips = [88, 94, 93, 81, 5, 157, 85, 164, 102, 95, 33, 169, 22, 121, 96, 27, 11, 416, 144, 91, 92, 16, 1, 30]
+
+[[builds]]
+name = "strength-200-0"
+level = 200
+life = 1903
+tp = 18
+mp = 6
+strength = 552
+wisdom = 468
+agility = 138
+resistance = 150
+science = 70
+magic = 40
+frequency = 134
+cores = 4
+ram = 11
+weapons = [109, 108, 45, 184]
+chips = [85, 97, 95, 36, 2, 174, 59, 273, 447, 446]
+
+[[builds]]
+name = "tank-200-0"
+level = 200
+life = 2706
+tp = 18
+mp = 6
+strength = 210
+wisdom = 417
+agility = 110
+resistance = 360
+science = 50
+magic = 0
+frequency = 230
+cores = 3
+ram = 10
+weapons = [506, 626, 409, 40]
+chips = [81, 93, 91, 59, 4, 141, 75, 441, 95]
+
+[[builds]]
+name = "wisdom-200-0"
+level = 200
+life = 2177
+tp = 17
+mp = 6
+strength = 40
+wisdom = 677
+agility = 150
+resistance = 353
+science = 206
+magic = 60
+frequency = 210
+cores = 3
+ram = 10
+weapons = [60, 109, 42, 226]
+chips = [89, 93, 91, 67, 4, 157, 77, 159, 92]
+
+[[builds]]
+name = "agility-20-0"
+level = 20
+life = 349
+tp = 11
+mp = 3
+strength = 42
+wisdom = 20
+agility = 110
+resistance = 12
+science = 0
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [41]
+chips = [9, 444, 2, 7, 4, 445, 418, 1, 3, 18, 23, 21, 447, 8, 19, 446, 425, 15, 448, 419]
+
+[[builds]]
+name = "balanced-20-0"
+level = 20
+life = 261
+tp = 11
+mp = 3
+strength = 48
+wisdom = 30
+agility = 68
+resistance = 30
+science = 24
+magic = 28
+frequency = 105
+cores = 20
+ram = 24
+weapons = [41, 182]
+chips = [4, 7, 447, 18, 21, 19, 445, 23, 2, 446, 9, 3, 425, 444, 15, 8, 1, 418, 448, 419]
+
+[[builds]]
+name = "magic-20-0"
+level = 20
+life = 253
+tp = 11
+mp = 3
+strength = 20
+wisdom = 32
+agility = 40
+resistance = 16
+science = 8
+magic = 126
+frequency = 100
+cores = 20
+ram = 24
+weapons = [182, 41]
+chips = [4, 18, 9, 15, 425, 3, 444, 445, 7, 21, 8, 418, 419, 447, 446, 23, 19, 2, 448, 1]
+
+[[builds]]
+name = "science-20-0"
+level = 20
+life = 249
+tp = 11
+mp = 3
+strength = 48
+wisdom = 20
+agility = 60
+resistance = 0
+science = 116
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [41, 37]
+chips = [4, 7, 445, 2, 1, 18, 447, 23, 19, 21, 444, 3, 425, 448, 9, 15, 419, 8, 418, 446]
+
+[[builds]]
+name = "strength-20-0"
+level = 20
+life = 353
+tp = 11
+mp = 3
+strength = 122
+wisdom = 24
+agility = 16
+resistance = 18
+science = 0
+magic = 0
+frequency = 101
+cores = 20
+ram = 24
+weapons = [38, 37]
+chips = [7, 2, 448, 445, 3, 1, 18, 444, 23, 419, 19, 418, 21, 15, 4, 8, 9, 447, 446, 425]
+
+[[builds]]
+name = "tank-20-0"
+level = 20
+life = 461
+tp = 11
+mp = 3
+strength = 24
+wisdom = 36
+agility = 0
+resistance = 68
+science = 0
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [182, 38]
+chips = [23, 21, 3, 447, 444, 4, 19, 9, 18, 446, 448, 2, 445, 419, 15, 7, 1, 425, 8, 418]
+
+[[builds]]
+name = "wisdom-20-0"
+level = 20
+life = 377
+tp = 11
+mp = 3
+strength = 0
+wisdom = 120
+agility = 0
+resistance = 32
+science = 18
+magic = 0
+frequency = 100
+cores = 20
+ram = 24
+weapons = [182]
+chips = [419, 8, 425, 4, 447, 3, 445, 23, 446, 2, 418, 21, 15, 7, 9, 18, 1, 448, 19, 444]
+
+[[builds]]
+name = "agility-220-0"
+level = 220
+life = 2041
+tp = 18
+mp = 9
+strength = 502
+wisdom = 192
+agility = 642
+resistance = 74
+science = 30
+magic = 0
+frequency = 190
+cores = 12
+ram = 10
+weapons = [116, 38, 109, 626]
+chips = [27, 93, 32, 85, 5, 23, 12, 6]
+
+[[builds]]
+name = "balanced-220-0"
+level = 220
+life = 1905
+tp = 15
+mp = 6
+strength = 304
+wisdom = 355
+agility = 232
+resistance = 164
+science = 311
+magic = 240
+frequency = 145
+cores = 5
+ram = 12
+weapons = [117, 115, 410]
+chips = [34, 85, 9, 26, 18, 8, 24, 425, 411, 90]
+
+[[builds]]
+name = "magic-220-0"
+level = 220
+life = 1897
+tp = 19
+mp = 6
+strength = 80
+wisdom = 266
+agility = 40
+resistance = 132
+science = 80
+magic = 524
+frequency = 190
+cores = 14
+ram = 28
+weapons = [409, 46, 117, 39]
+chips = [425, 163, 169, 159, 34, 97, 68, 93, 11, 30, 23, 12, 29, 28, 168, 95, 4, 121, 90, 35, 16, 446, 98, 411, 412, 94, 67]
+
+[[builds]]
+name = "science-220-0"
+level = 220
+life = 1453
+tp = 20
+mp = 6
+strength = 318
+wisdom = 140
+agility = 114
+resistance = 40
+science = 538
+magic = 0
+frequency = 170
+cores = 11
+ram = 25
+weapons = [410, 46, 116, 38]
+chips = [88, 27, 85, 7, 22, 12, 6, 24, 25, 413, 91, 2, 122, 36, 26, 11, 28, 93, 416, 411, 100, 33, 141]
+
+[[builds]]
+name = "strength-220-0"
+level = 220
+life = 1953
+tp = 18
+mp = 7
+strength = 528
+wisdom = 238
+agility = 132
+resistance = 154
+science = 30
+magic = 60
+frequency = 158
+cores = 26
+ram = 15
+weapons = [116, 38, 109]
+chips = [5, 27, 18, 6, 24, 25, 414, 85, 2, 157, 36, 28, 8]
+
+[[builds]]
+name = "tank-220-0"
+level = 220
+life = 3185
+tp = 18
+mp = 8
+strength = 280
+wisdom = 341
+agility = 120
+resistance = 393
+science = 70
+magic = 120
+frequency = 190
+cores = 14
+ram = 12
+weapons = [410, 40, 109, 41]
+chips = [23, 276, 81, 3, 121, 67, 24, 11, 29, 90]
+
+[[builds]]
+name = "wisdom-220-0"
+level = 220
+life = 2207
+tp = 18
+mp = 9
+strength = 170
+wisdom = 598
+agility = 140
+resistance = 244
+science = 140
+magic = 0
+frequency = 190
+cores = 12
+ram = 14
+weapons = [117, 41, 60]
+chips = [28, 447, 11, 169, 122, 159, 121, 24, 88, 29, 76, 7]
+
+[[builds]]
+name = "agility-240-0"
+level = 240
+life = 2049
+tp = 19
+mp = 5
+strength = 251
+wisdom = 196
+agility = 528
+resistance = 64
+science = 60
+magic = 140
+frequency = 150
+cores = 18
+ram = 25
+weapons = [440, 46, 409, 408]
+chips = [12, 17, 31, 105, 68, 73, 157, 2, 414, 32, 15, 160, 5, 21, 77, 85, 30, 75, 165, 88, 425, 91, 90]
+
+[[builds]]
+name = "balanced-240-0"
+level = 240
+life = 1653
+tp = 16
+mp = 6
+strength = 190
+wisdom = 220
+agility = 238
+resistance = 186
+science = 150
+magic = 210
+frequency = 140
+cores = 9
+ram = 8
+weapons = [429, 410, 506, 153]
+chips = [99, 97, 105, 4, 160, 103, 93, 1]
+
+[[builds]]
+name = "magic-240-0"
+level = 240
+life = 1689
+tp = 18
+mp = 6
+strength = 0
+wisdom = 263
+agility = 40
+resistance = 162
+science = 84
+magic = 588
+frequency = 200
+cores = 26
+ram = 13
+weapons = [429, 409, 506]
+chips = [102, 79, 95, 425, 99, 5, 105, 98, 106, 443, 163, 419]
+
+[[builds]]
+name = "science-240-0"
+level = 240
+life = 1813
+tp = 18
+mp = 6
+strength = 213
+wisdom = 214
+agility = 150
+resistance = 0
+science = 543
+magic = 60
+frequency = 200
+cores = 26
+ram = 13
+weapons = [429, 410, 182, 153]
+chips = [85, 418, 91, 3, 100, 97, 103, 445, 160, 102, 88]
+
+[[builds]]
+name = "strength-240-0"
+level = 240
+life = 1637
+tp = 18
+mp = 6
+strength = 530
+wisdom = 194
+agility = 62
+resistance = 198
+science = 40
+magic = 0
+frequency = 213
+cores = 24
+ram = 13
+weapons = [429, 410, 184, 153]
+chips = [32, 85, 444, 90, 2, 95, 92, 105, 446, 169, 106, 445]
+
+[[builds]]
+name = "tank-240-0"
+level = 240
+life = 2819
+tp = 17
+mp = 6
+strength = 280
+wisdom = 400
+agility = 40
+resistance = 336
+science = 30
+magic = 60
+frequency = 150
+cores = 36
+ram = 8
+weapons = [39, 429, 44, 408]
+chips = [114, 13, 168, 11, 17, 24]
+
+[[builds]]
+name = "wisdom-240-0"
+level = 240
+life = 2073
+tp = 19
+mp = 5
+strength = 0
+wisdom = 522
+agility = 30
+resistance = 211
+science = 252
+magic = 140
+frequency = 150
+cores = 18
+ram = 26
+weapons = [429, 44, 408, 277]
+chips = [443, 154, 80, 98, 68, 168, 102, 3, 104, 67, 85, 25, 28, 441, 11, 159, 12, 17, 26, 91, 35, 59, 114, 4]
+
+[[builds]]
+name = "agility-260-0"
+level = 260
+life = 2439
+tp = 21
+mp = 6
+strength = 408
+wisdom = 228
+agility = 641
+resistance = 146
+science = 60
+magic = 120
+frequency = 170
+cores = 17
+ram = 6
+weapons = [40, 108, 38, 429]
+chips = [161, 101, 156, 36, 85]
+
+[[builds]]
+name = "balanced-260-0"
+level = 260
+life = 2489
+tp = 19
+mp = 5
+strength = 216
+wisdom = 370
+agility = 207
+resistance = 202
+science = 241
+magic = 289
+frequency = 187
+cores = 22
+ram = 10
+weapons = [60, 410]
+chips = [90, 169, 102, 100, 36, 105, 85, 444, 154, 101]
+
+[[builds]]
+name = "magic-260-0"
+level = 260
+life = 2915
+tp = 20
+mp = 7
+strength = 60
+wisdom = 411
+agility = 80
+resistance = 162
+science = 208
+magic = 646
+frequency = 150
+cores = 17
+ram = 15
+weapons = [107, 39, 410, 46]
+chips = [92, 161, 98, 152, 93, 105, 94, 106, 95, 445, 425, 174, 169, 20, 90]
+
+[[builds]]
+name = "science-260-0"
+level = 260
+life = 2571
+tp = 21
+mp = 7
+strength = 303
+wisdom = 324
+agility = 212
+resistance = 40
+science = 654
+magic = 40
+frequency = 170
+cores = 17
+ram = 13
+weapons = [109, 38, 440, 41]
+chips = [91, 81, 102, 85, 110, 104, 413, 167, 12, 79, 96]
+
+[[builds]]
+name = "strength-260-0"
+level = 260
+life = 2881
+tp = 22
+mp = 6
+strength = 547
+wisdom = 330
+agility = 142
+resistance = 194
+science = 50
+magic = 120
+frequency = 147
+cores = 7
+ram = 15
+weapons = [38, 609, 45, 44]
+chips = [59, 158, 85, 156, 36, 96, 73, 105, 75, 154, 103, 414, 173, 7, 448]
+
+[[builds]]
+name = "tank-260-0"
+level = 260
+life = 3528
+tp = 20
+mp = 6
+strength = 282
+wisdom = 387
+agility = 80
+resistance = 462
+science = 170
+magic = 140
+frequency = 160
+cores = 11
+ram = 9
+weapons = [226, 44, 60, 39]
+chips = [81, 168, 104, 100, 29, 114, 76, 35, 158]
+
+[[builds]]
+name = "wisdom-260-0"
+level = 260
+life = 3096
+tp = 20
+mp = 7
+strength = 160
+wisdom = 640
+agility = 90
+resistance = 324
+science = 266
+magic = 40
+frequency = 170
+cores = 17
+ram = 7
+weapons = [44, 60, 39, 429]
+chips = [168, 419, 17, 94, 81, 89]
+
+[[builds]]
+name = "agility-280-0"
+level = 280
+life = 2259
+tp = 18
+mp = 8
+strength = 326
+wisdom = 237
+agility = 591
+resistance = 214
+science = 0
+magic = 0
+frequency = 100
+cores = 2
+ram = 6
+weapons = [60, 116, 410]
+chips = [36, 444, 30, 76, 95, 26]
+
+[[builds]]
+name = "balanced-280-0"
+level = 280
+life = 1873
+tp = 20
+mp = 6
+strength = 172
+wisdom = 267
+agility = 314
+resistance = 281
+science = 258
+magic = 184
+frequency = 193
+cores = 16
+ram = 34
+weapons = [429, 153, 225, 410]
+chips = [17, 157, 75, 68, 16, 446, 74, 98, 88, 114, 36, 416, 29, 73, 92, 24, 100, 417, 13, 33, 445, 22, 93, 625, 161, 167, 169, 35, 31, 419, 170, 85, 102]
+
+[[builds]]
+name = "magic-280-0"
+level = 280
+life = 1945
+tp = 20
+mp = 6
+strength = 20
+wisdom = 361
+agility = 0
+resistance = 294
+science = 128
+magic = 507
+frequency = 100
+cores = 1
+ram = 9
+weapons = [107, 109, 182, 409]
+chips = [4, 59, 105, 67, 35, 28, 99, 98]
+
+[[builds]]
+name = "science-280-0"
+level = 280
+life = 2239
+tp = 18
+mp = 6
+strength = 276
+wisdom = 235
+agility = 279
+resistance = 110
+science = 486
+magic = 0
+frequency = 100
+cores = 1
+ram = 7
+weapons = [60, 116, 410]
+chips = [85, 20, 102, 24, 12, 28]
+
+[[builds]]
+name = "strength-280-0"
+level = 280
+life = 1663
+tp = 18
+mp = 6
+strength = 548
+wisdom = 209
+agility = 206
+resistance = 266
+science = 0
+magic = 0
+frequency = 112
+cores = 1
+ram = 7
+weapons = [60, 116, 410]
+chips = [89, 26, 24, 18, 85, 445, 30]
+
+[[builds]]
+name = "tank-280-0"
+level = 280
+life = 3217
+tp = 18
+mp = 7
+strength = 369
+wisdom = 407
+agility = 0
+resistance = 474
+science = 110
+magic = 0
+frequency = 110
+cores = 3
+ram = 10
+weapons = [60, 151, 184, 410]
+chips = [446, 26, 59, 89, 24, 114, 29, 13, 33]
+
+[[builds]]
+name = "wisdom-280-0"
+level = 280
+life = 2125
+tp = 20
+mp = 8
+strength = 20
+wisdom = 596
+agility = 40
+resistance = 285
+science = 266
+magic = 0
+frequency = 100
+cores = 2
+ram = 9
+weapons = [60, 151, 506, 410]
+chips = [173, 90, 29, 81, 3, 24, 102, 27, 26]
+
+[[builds]]
+name = "agility-301-0"
+level = 301
+life = 2336
+tp = 21
+mp = 7
+strength = 434
+wisdom = 265
+agility = 468
+resistance = 102
+science = 20
+magic = 60
+frequency = 140
+cores = 9
+ram = 20
+weapons = [225, 40, 107]
+chips = [142, 157, 416, 101, 143, 3, 36, 85, 7, 120, 444, 105, 164, 625, 16, 1, 59, 73, 12]
+
+[[builds]]
+name = "balanced-301-0"
+level = 301
+life = 1564
+tp = 20
+mp = 6
+strength = 262
+wisdom = 251
+agility = 249
+resistance = 235
+science = 235
+magic = 232
+frequency = 130
+cores = 3
+ram = 8
+weapons = [187, 40, 107, 153]
+chips = [2, 85, 93, 21, 99, 158, 105, 155]
+
+[[builds]]
+name = "magic-301-0"
+level = 301
+life = 2373
+tp = 21
+mp = 6
+strength = 0
+wisdom = 299
+agility = 110
+resistance = 264
+science = 68
+magic = 587
+frequency = 130
+cores = 13
+ram = 15
+weapons = [506, 40, 107, 153]
+chips = [3, 95, 98, 28, 104, 163, 110, 161, 114, 17, 171, 162, 97, 92, 26]
+
+[[builds]]
+name = "science-301-0"
+level = 301
+life = 2259
+tp = 21
+mp = 6
+strength = 308
+wisdom = 216
+agility = 278
+resistance = 70
+science = 437
+magic = 130
+frequency = 130
+cores = 13
+ram = 15
+weapons = [225, 48, 107, 180]
+chips = [106, 17, 2, 84, 85, 18, 91, 143, 103, 141, 102, 11, 174, 160]
+
+[[builds]]
+name = "strength-301-0"
+level = 301
+life = 2256
+tp = 21
+mp = 6
+strength = 511
+wisdom = 266
+agility = 222
+resistance = 336
+science = 50
+magic = 120
+frequency = 148
+cores = 11
+ram = 7
+weapons = [187, 40, 60, 153]
+chips = [143, 18, 1, 81, 85, 14]
+
+[[builds]]
+name = "tank-301-0"
+level = 301
+life = 2734
+tp = 19
+mp = 7
+strength = 302
+wisdom = 384
+agility = 40
+resistance = 478
+science = 40
+magic = 60
+frequency = 150
+cores = 11
+ram = 22
+weapons = [180, 47, 107, 175]
+chips = [89, 158, 110, 154, 104, 11, 173, 160, 81, 68, 22, 80, 91, 67, 411, 442, 35, 416, 16, 103]
+
+[[builds]]
+name = "wisdom-301-0"
+level = 301
+life = 2668
+tp = 20
+mp = 6
+strength = 0
+wisdom = 469
+agility = 110
+resistance = 325
+science = 236
+magic = 130
+frequency = 140
+cores = 15
+ram = 18
+weapons = [180, 47, 108, 175]
+chips = [81, 89, 17, 91, 158, 104, 154, 103, 10, 168, 159, 625, 68, 21, 80, 90, 59]
+
+[[builds]]
+name = "agility-40-0"
+level = 40
+life = 371
+tp = 12
+mp = 3
+strength = 64
+wisdom = 38
+agility = 196
+resistance = 50
+science = 0
+magic = 0
+frequency = 140
+cores = 20
+ram = 20
+weapons = [108, 41]
+chips = [7, 6, 21, 445, 5, 1, 18, 23, 19, 20, 3, 4, 425, 2, 9, 96, 8, 14, 446]
+
+[[builds]]
+name = "balanced-40-0"
+level = 40
+life = 377
+tp = 12
+mp = 3
+strength = 38
+wisdom = 82
+agility = 52
+resistance = 30
+science = 40
+magic = 30
+frequency = 104
+cores = 20
+ram = 25
+weapons = [108, 41]
+chips = [2, 20, 425, 23, 445, 5, 6, 1, 4, 447, 418, 19, 21, 419, 7, 446, 18, 14, 8, 3, 155, 444, 448, 15, 9]
+
+[[builds]]
+name = "magic-40-0"
+level = 40
+life = 487
+tp = 12
+mp = 3
+strength = 20
+wisdom = 42
+agility = 40
+resistance = 74
+science = 6
+magic = 209
+frequency = 140
+cores = 1
+ram = 24
+weapons = [41, 42]
+chips = [425, 445, 6, 8, 1, 4, 21, 444, 23, 155, 447, 14, 7, 9, 19, 15, 5, 20, 2, 96, 418, 18, 419, 446]
+
+[[builds]]
+name = "science-40-0"
+level = 40
+life = 425
+tp = 12
+mp = 3
+strength = 64
+wisdom = 80
+agility = 60
+resistance = 0
+science = 201
+magic = 0
+frequency = 140
+cores = 1
+ram = 24
+weapons = [41, 42]
+chips = [5, 7, 1, 448, 21, 446, 23, 96, 9, 18, 6, 20, 19, 444, 3, 419, 2, 418, 425, 155, 4, 447, 445]
+
+[[builds]]
+name = "strength-40-0"
+level = 40
+life = 399
+tp = 12
+mp = 3
+strength = 230
+wisdom = 66
+agility = 50
+resistance = 76
+science = 0
+magic = 0
+frequency = 141
+cores = 20
+ram = 10
+weapons = [108, 38]
+chips = [1, 4, 21, 448, 446, 23, 6, 18, 5]
+
+[[builds]]
+name = "tank-40-0"
+level = 40
+life = 787
+tp = 11
+mp = 3
+strength = 50
+wisdom = 92
+agility = 0
+resistance = 158
+science = 0
+magic = 0
+frequency = 140
+cores = 20
+ram = 10
+weapons = [108, 41]
+chips = [447, 14, 21, 3, 6, 1, 448, 20]
+
+[[builds]]
+name = "wisdom-40-0"
+level = 40
+life = 415
+tp = 12
+mp = 3
+strength = 0
+wisdom = 249
+agility = 0
+resistance = 76
+science = 32
+magic = 0
+frequency = 100
+cores = 20
+ram = 20
+weapons = [108, 45]
+chips = [20, 15, 7, 21, 419, 5, 3, 447, 23, 14, 418, 4, 446, 1, 444, 96, 19, 8]
+
+[[builds]]
+name = "agility-60-0"
+level = 60
+life = 493
+tp = 12
+mp = 4
+strength = 118
+wisdom = 60
+agility = 235
+resistance = 14
+science = 0
+magic = 0
+frequency = 100
+cores = 1
+ram = 24
+weapons = [42, 45]
+chips = [2, 21, 7, 4, 141, 6, 412, 1, 30, 411, 445, 5, 155, 444, 418, 18, 96, 34, 10, 19, 15, 97, 73]
+
+[[builds]]
+name = "balanced-60-0"
+level = 60
+life = 569
+tp = 13
+mp = 4
+strength = 72
+wisdom = 83
+agility = 84
+resistance = 79
+science = 52
+magic = 94
+frequency = 140
+cores = 20
+ram = 11
+weapons = [39, 38]
+chips = [444, 4, 7, 447, 6, 1, 21, 446, 34, 20]
+
+[[builds]]
+name = "magic-60-0"
+level = 60
+life = 557
+tp = 12
+mp = 4
+strength = 0
+wisdom = 48
+agility = 0
+resistance = 50
+science = 30
+magic = 246
+frequency = 110
+cores = 22
+ram = 8
+weapons = [41, 408]
+chips = [411, 18, 445, 1, 73, 425, 4]
+
+[[builds]]
+name = "science-60-0"
+level = 60
+life = 445
+tp = 12
+mp = 4
+strength = 90
+wisdom = 62
+agility = 26
+resistance = 0
+science = 259
+magic = 0
+frequency = 110
+cores = 22
+ram = 8
+weapons = [42, 45]
+chips = [96, 412, 3, 6, 446, 5]
+
+[[builds]]
+name = "strength-60-0"
+level = 60
+life = 529
+tp = 12
+mp = 4
+strength = 245
+wisdom = 26
+agility = 14
+resistance = 58
+science = 0
+magic = 0
+frequency = 103
+cores = 1
+ram = 20
+weapons = [45, 408]
+chips = [6, 2, 141, 7, 444, 1, 30, 411, 4, 5, 3, 445, 425, 18, 446, 19, 10, 20]
+
+[[builds]]
+name = "tank-60-0"
+level = 60
+life = 861
+tp = 13
+mp = 3
+strength = 94
+wisdom = 70
+agility = 40
+resistance = 184
+science = 0
+magic = 40
+frequency = 110
+cores = 20
+ram = 6
+weapons = [42, 45]
+chips = [10, 3, 34, 7, 419]
+
+[[builds]]
+name = "wisdom-60-0"
+level = 60
+life = 609
+tp = 11
+mp = 4
+strength = 0
+wisdom = 300
+agility = 0
+resistance = 36
+science = 58
+magic = 0
+frequency = 100
+cores = 1
+ram = 24
+weapons = [42, 45]
+chips = [8, 30, 20, 73, 34, 10, 3, 412, 446, 21, 6, 4, 447, 155, 425, 411, 15, 5, 96, 23, 7, 9]
+
+[[builds]]
+name = "agility-80-0"
+level = 80
+life = 601
+tp = 15
+mp = 4
+strength = 130
+wisdom = 140
+agility = 198
+resistance = 30
+science = 70
+magic = 80
+frequency = 120
+cores = 26
+ram = 8
+weapons = [39, 408]
+chips = [6, 18, 19, 5, 444, 164, 412]
+
+[[builds]]
+name = "balanced-80-0"
+level = 80
+life = 489
+tp = 14
+mp = 5
+strength = 72
+wisdom = 80
+agility = 86
+resistance = 66
+science = 76
+magic = 54
+frequency = 120
+cores = 25
+ram = 20
+weapons = [41, 38]
+chips = [6, 446, 411, 445, 22, 7, 32, 5, 164, 14, 8, 444, 11, 67, 94, 97, 30, 10, 23]
+
+[[builds]]
+name = "magic-80-0"
+level = 80
+life = 681
+tp = 14
+mp = 4
+strength = 20
+wisdom = 122
+agility = 40
+resistance = 64
+science = 14
+magic = 254
+frequency = 100
+cores = 20
+ram = 20
+weapons = [41, 39]
+chips = [15, 94, 21, 155, 412, 425, 97, 22, 96, 144, 30, 3, 34, 445, 411, 2, 446, 10, 11]
+
+[[builds]]
+name = "science-80-0"
+level = 80
+life = 673
+tp = 14
+mp = 4
+strength = 116
+wisdom = 98
+agility = 74
+resistance = 0
+science = 202
+magic = 40
+frequency = 100
+cores = 20
+ram = 20
+weapons = [45, 39]
+chips = [5, 445, 20, 8, 32, 15, 141, 411, 164, 30, 14, 23, 444, 412, 1, 19, 2, 22, 97, 18]
+
+[[builds]]
+name = "strength-80-0"
+level = 80
+life = 645
+tp = 13
+mp = 5
+strength = 214
+wisdom = 110
+agility = 22
+resistance = 80
+science = 0
+magic = 0
+frequency = 103
+cores = 24
+ram = 20
+weapons = [39, 408]
+chips = [10, 67, 412, 444, 32, 11, 445, 73, 18, 1, 19, 411, 30, 2, 164, 6, 7, 5, 144, 97]
+
+[[builds]]
+name = "tank-80-0"
+level = 80
+life = 995
+tp = 14
+mp = 4
+strength = 116
+wisdom = 169
+agility = 0
+resistance = 313
+science = 20
+magic = 40
+frequency = 140
+cores = 7
+ram = 12
+weapons = [277, 182]
+chips = [22, 11, 67, 144, 412, 30, 447, 425, 34, 20]
+
+[[builds]]
+name = "wisdom-80-0"
+level = 80
+life = 635
+tp = 13
+mp = 6
+strength = 0
+wisdom = 311
+agility = 20
+resistance = 92
+science = 122
+magic = 40
+frequency = 100
+cores = 24
+ram = 6
+weapons = [41, 408]
+chips = [10, 11, 20, 4, 412]
+

@@ -132,6 +132,22 @@ pub fn match_report(r: &MatchReport) {
             br.players, r.a, br.a_mean_rank, r.b, br.b_mean_rank, r.a, br.a_won, r.b, br.b_won
         );
     }
+    if let Some(c) = &r.chests {
+        println!(
+            "  chests: {} in {} fights · killed by {} {}, by {} {}, {} not killed · leeks they killed: {} {}, {} {}",
+            c.chests,
+            c.fights,
+            r.a,
+            c.a_killed,
+            r.b,
+            c.b_killed,
+            c.chests.saturating_sub(c.a_killed + c.b_killed),
+            r.a,
+            c.a_victims,
+            r.b,
+            c.b_victims
+        );
+    }
     if let (Some((up, down)), Some((lo, hi))) = (r.llr, r.bounds) {
         println!(
             "  LLR {up:+.3}{} (bounds {lo:.3}, {hi:.3})",
