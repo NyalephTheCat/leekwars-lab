@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "lab"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "lab-arena"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "lab-ledger",
  "lab-search",
@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "lab-jobs"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "lab-arena",
  "lab-ledger",
@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "lab-ledger"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "postgres",
  "serde",
@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "lab-loadout"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "lab-arena",
  "lab-ledger",
@@ -853,7 +853,7 @@ dependencies = [
 
 [[package]]
 name = "lab-search"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "leekwars-controller",
  "leekwars-data",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "lab-tune"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "lab-arena",
  "lab-ledger",
